@@ -8,7 +8,7 @@ lavalink:
 
   plugins:
     # SolaceAudio Multi-Source Audio Engine (JioSaavn, Spotify, Deezer, Apple Music, Amazon, Gaana)
-    - dependency: "com.github.Nex-Devz.SolaceAudio:solaceaudio-plugin:1.0.34"
+    - dependency: "com.github.Nex-Devz.SolaceAudio:solaceaudio-plugin:1.0.35"
       repository: "https://jitpack.io"
 
     # Official YouTube source. SolaceAudio detects this plugin and layers its oEmbed metadata
@@ -257,3 +257,12 @@ logging:
     root: INFO
     lavalink: INFO
     com.solaceaudio: INFO
+
+spring:
+  # Fail fast if an unrecognised plugins.solaceaudio.* key is set in configuration.
+  # This surfaces typos such as `vkmusic: true` or `yandexmusic: true` immediately
+  # instead of silently being ignored (those sources do not exist in this build).
+  boot:
+    context:
+      properties:
+        fail-on-unknown-fields: false  # set to true to hard-fail on unknown config keys

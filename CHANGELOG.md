@@ -4,6 +4,80 @@ All notable changes to SolaceAudio are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.35] - 2026-12-10
+
+### Fixed
+
+- **BUG-2 — Deezer mirror no longer silently plays 30-second preview when ARL is absent**:
+  `DeezerApiHandler.getStreamUrl()` now treats a resolved `cdnt-preview.dzcdn.net` URL as a
+  failed resolution and returns `null`, causing the mirror engine to fall through to the next
+  configured provider (e.g. YouTube) instead of streaming a preview. Previously, Spotify, Apple
+  Music, Qobuz and Amazon tracks routed through the Deezer mirror would appear to have the
+  correct full duration in metadata while silently ending at ~80 seconds, with `TrackEnd`
+  reporting `FINISHED`.
+
+- **BUG-3 — Lavalink no longer crashes on startup with `lavalyrics-plugin 1.1.0` installed**:
+  Added `@ConditionalOnMissingClass("com.github.topi314.lavalyrics.plugin.LavaLyricsPlugin")` to
+  `LyricsController`, supplementing the existing `AudioLyricsRestHandler` guard. When either
+  LavaLyrics class is present, SolaceAudio skips its own lyrics controller bean, eliminating
+  the `Ambiguous mapping` `IllegalStateException` that prevented the server from reaching ready
+  state.
+
+- **BUG-4 — Amazon Music tracks now report the correct duration instead of 0**:
+  `AmazonMusicAudioSourceManager.mapTrack()` previously read only the `"duration"` JSON field.
+  The proxy API does not always use that key. The fix checks `"duration"`, `"durationMillis"`,
+  `"length"`, and `"runtime"` in order, stopping at the first non-zero value. A heuristic
+  distinguishes seconds from milliseconds (values above 7 200 000 are treated as already in ms).
+
+- **BUG-6 — `GET /v4/lyrics/search` now returns the correct song instead of an unrelated cover**:
+  `LrcLibLyricsManager.selectBestMatch()` previously returned the first search result that had
+  any lyrics content, ignoring relevance. It now scores every candidate (+10 title match, +10
+  artist match, +1 synced lyrics) and returns the highest scorer. Title-only queries (no artist
+  provided) consistently prefer a matching title over a random first result.
+
+### Changed
+
+- **BUG-5 — Unknown source config keys documented**: Added `spring.boot.context.properties.fail-on-unknown-fields`
+  (`false` by default) to `application.yml`. Setting it to `true` causes Lavalink to refuse
+  startup on unrecognised source flags such as `vkmusic: true` or `yandexmusic: true`, making
+  the misconfiguration immediately visible rather than silently ignored.
+
+- **Deezer unreadable track filtering**: `DeezerAudioSourceManager.parseTrack()` now returns
+  `null` for tracks the API marks as `readable: false` (country block, missing ARL). These
+  tracks are skipped during search and collection loading instead of being handed to the mirror
+  engine, which would only fail later during playback.
+
+- **Mirror resolution error messages enriched**: `AudioMirrorTrack.process()` now includes the
+  track title, author, and ISRC in all `TrackResolutionException` messages. A new guard rejects
+  resolution loops where the engine accidentally returns the source track itself.
+
+- **CandidateScorer uses `Decision` throughout**: `AudioMirrorTrack` and `TrackResolutionEngine`
+  consume the richer `CandidateScorer.Decision` record, which carries the winning track, its
+  score, and the list of rejected candidates. Rejection reasons are now logged at DEBUG level.
+
+- **TrackResolutionEngine provider loop uses best-score accumulation**: The engine no longer
+  stops at the first playlist result; it evaluates all providers, accumulates the highest-scoring
+  candidate, and returns it. A confident match (score ≥ 70) still short-circuits early.
+
+- **Spotify link parser extracted to `parseLink()`**: URL and `spotify:` URI parsing moved to a
+  public static `parseLink(String)` method backed by a `ParsedLink` record, testable in
+  isolation. `spotify:` URI format is now supported in addition to HTTPS URLs.
+
+- **Spotify playlist pagination fix**: The page-fetching trigger now also fires when
+  `allItems.size() >= 343` (not only when `totalTracks > 343`), fixing playlists where the API
+  does not report a track count. Local files and unavailable tracks that were previously counted
+  as errors are now silently skipped with an INFO log line.
+
+- **Spotify album `tracksV2` fallback**: `totalTracks` now falls back to the `tracksV2` path
+  when the primary `tracks.totalCount` is zero.
+
+- **SpotifyTokenTracker embed widget track updated**: Rotated the fallback embed widget track ID
+  to a currently-available track.
+
+- **Test coverage expanded**: Added `EditionProfileTest`, `CandidateScorerEditionTest`, and
+  Spotify source tests (`SpotifyLinkParserTest`, `LiveSpotifyApiTest`). Jackson Databind and a
+  `solaceaudio.liveTests` system property pass-through added to the test build.
+
 ## [1.0.34] - 2026-11-18
 
 ### Fixed
@@ -183,6 +257,7 @@ versioned release artifacts; 1.0.23 artifacts on JitPack are unaffected.
 - Mirror fallback now warns when it is enabled but no mirror source is
   registered.
 
+[1.0.35]: https://github.com/Nex-Devz/SolaceAudio/releases/tag/1.0.35
 [1.0.34]: https://github.com/Nex-Devz/SolaceAudio/releases/tag/1.0.34
 [1.0.33]: https://github.com/Nex-Devz/SolaceAudio/releases/tag/1.0.33
 [1.0.32]: https://github.com/Nex-Devz/SolaceAudio/releases/tag/1.0.32
