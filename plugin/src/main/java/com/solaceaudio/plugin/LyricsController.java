@@ -23,6 +23,7 @@ import java.util.Map;
 @RestController("solaceAudioLyricsController")
 @ConditionalOnProperty(prefix = "plugins.solaceaudio.lyrics", name = "enabled", havingValue = "true", matchIfMissing = true)
 @ConditionalOnMissingClass("com.github.topi314.lavalyrics.plugin.AudioLyricsRestHandler")
+@ConditionalOnMissingClass("com.github.topi314.lavalyrics.plugin.LavaLyricsPlugin")
 public class LyricsController {
 
     private static final Logger log = LoggerFactory.getLogger(LyricsController.class);
