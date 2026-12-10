@@ -1,12 +1,16 @@
 package com.solaceaudio.resolver;
 
-import com.solaceaudio.model.SolaceAudioTrack;
 import com.sedmelluq.discord.lavaplayer.track.AudioItem;
 import com.sedmelluq.discord.lavaplayer.track.AudioPlaylist;
 import com.sedmelluq.discord.lavaplayer.track.AudioReference;
 import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
+import com.sedmelluq.discord.lavaplayer.track.AudioTrackInfo;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Pattern;
 
 public class TrackResolutionEngine implements TrackResolutionHandler {
 
@@ -14,6 +18,9 @@ public class TrackResolutionEngine implements TrackResolutionHandler {
 
     public static final String ISRC_PATTERN = "{isrc}";
     public static final String QUERY_PATTERN = "{query}";
+
+    /** ISRCs are 12 characters: 2-letter country, 3 alphanumeric registrant, 7 digits. */
+    private static final Pattern VALID_ISRC = Pattern.compile("^[A-Za-z]{2}[A-Za-z0-9]{3}\\d{7}$");
 
     private static final String[] DEFAULT_PROVIDERS = {
             "spsearch:\"" + ISRC_PATTERN + "\"",
@@ -51,112 +58,144 @@ public class TrackResolutionEngine implements TrackResolutionHandler {
             return AudioReference.NO_TRACK;
         }
 
+        AudioTrackInfo target = track.getInfo();
+        AudioTrack bestTrack = null;
+        int bestScore = CandidateScorer.REJECTED;
+        String bestProvider = null;
+
         for (String template : providers) {
             if (template == null || template.isBlank()) continue;
 
-            String candidate = template;
-
-            // Avoid resolving a track through its own source (e.g. Spotify track resolving via spsearch)
+            // Avoid resolving a track through its own source (e.g. Spotify via spsearch)
             if (mirrorTrack.getSourceManager() != null) {
                 String sourceName = mirrorTrack.getSourceManager().getSourceName();
-                if ("spotify".equalsIgnoreCase(sourceName) && candidate.startsWith("spsearch:")) {
-                    continue;
-                }
-                if ("deezer".equalsIgnoreCase(sourceName) && (candidate.startsWith("dzsearch:") || candidate.startsWith("dzisrc:"))) {
-                    continue;
-                }
-                if ("jiosaavn".equalsIgnoreCase(sourceName) && candidate.startsWith("jssearch:")) {
-                    continue;
-                }
-                if ("amazonmusic".equalsIgnoreCase(sourceName) && (candidate.startsWith("azsearch:") || candidate.startsWith("amazonsearch:"))) {
-                    continue;
-                }
-                if ("audiomack".equalsIgnoreCase(sourceName) && (candidate.startsWith("admsearch:") || candidate.startsWith("audiomack:"))) {
-                    continue;
-                }
-                if ("shazam".equalsIgnoreCase(sourceName) && (candidate.startsWith("shsearch:") || candidate.startsWith("szsearch:") || candidate.startsWith("shazam:"))) {
-                    continue;
-                }
-                if ("qobuz".equalsIgnoreCase(sourceName) && (candidate.startsWith("qbsearch:") || candidate.startsWith("qobuz:"))) {
-                    continue;
-                }
-                if ("tidal".equalsIgnoreCase(sourceName) && (candidate.startsWith("tdsearch:") || candidate.startsWith("tidalsearch:") || candidate.startsWith("tidal:"))) {
-                    continue;
-                }
-                if ("applemusic".equalsIgnoreCase(sourceName) && candidate.startsWith("amsearch:")) {
-                    continue;
-                }
+                if ("spotify".equalsIgnoreCase(sourceName) && template.startsWith("spsearch:")) continue;
+                if ("deezer".equalsIgnoreCase(sourceName) && (template.startsWith("dzsearch:") || template.startsWith("dzisrc:"))) continue;
+                if ("jiosaavn".equalsIgnoreCase(sourceName) && template.startsWith("jssearch:")) continue;
+                if ("amazonmusic".equalsIgnoreCase(sourceName) && (template.startsWith("azsearch:") || template.startsWith("amazonsearch:"))) continue;
+                if ("audiomack".equalsIgnoreCase(sourceName) && (template.startsWith("admsearch:") || template.startsWith("audiomack:"))) continue;
+                if ("shazam".equalsIgnoreCase(sourceName) && (template.startsWith("shsearch:") || template.startsWith("szsearch:"))) continue;
+                if ("qobuz".equalsIgnoreCase(sourceName) && (template.startsWith("qbsearch:") || template.startsWith("qobuz:"))) continue;
+                if ("tidal".equalsIgnoreCase(sourceName) && (template.startsWith("tdsearch:") || template.startsWith("tidalsearch:"))) continue;
+                if ("applemusic".equalsIgnoreCase(sourceName) && template.startsWith("amsearch:")) continue;
             }
 
-            if (candidate.contains(ISRC_PATTERN)) {
-                String isrc = track.getInfo().isrc;
-                if (isrc != null && !isrc.isBlank()) {
-                    candidate = candidate.replace(ISRC_PATTERN, isrc.replace("-", "").trim());
-                } else {
-                    continue;
-                }
-            }
+            String candidate = render(template, target);
+            if (candidate == null) continue;
 
-            if (candidate.contains(QUERY_PATTERN)) {
-                String query = buildSearchQuery(mirrorTrack);
-                if (query.isBlank()) continue;
-                candidate = candidate.replace(QUERY_PATTERN, query);
-            }
-
+            AudioItem loaded;
             try {
                 final String searchKey = candidate;
-                AudioItem loaded = singleFlight.execute(searchKey, () -> {
-                    return mirrorTrack.resolveFromProviderAsync(searchKey);
-                }).exceptionally(ex -> {
+                loaded = singleFlight.execute(searchKey, () ->
+                        mirrorTrack.resolveFromProviderAsync(searchKey)
+                ).exceptionally(ex -> {
                     log.debug("SingleFlight provider error for [{}]: {}", searchKey, ex.getMessage());
                     return AudioReference.NO_TRACK;
                 }).get(20, java.util.concurrent.TimeUnit.SECONDS);
-
-                if (loaded == null || loaded == AudioReference.NO_TRACK) {
-                    continue;
-                }
-
-                if (loaded instanceof AudioPlaylist playlist) {
-                    var tracks = playlist.getTracks();
-                    if (tracks.isEmpty()) {
-                        continue;
-                    }
-                    AudioTrack bestCandidate = CandidateScorer.selectBest(mirrorTrack.getInfo(), tracks);
-                    if (bestCandidate != null) {
-                        return bestCandidate;
-                    }
-                    log.debug("No tracks in provider [{}] met candidate score threshold for [{}], trying next",
-                            searchKey, mirrorTrack.getInfo().title);
-                    continue;
-                }
-
-                if (loaded instanceof AudioTrack singleTrack) {
-                    int score = CandidateScorer.score(mirrorTrack.getInfo(), singleTrack.getInfo());
-                    if (score >= 15) {
-                        return singleTrack;
-                    }
-                    log.debug("Single track from [{}] failed score threshold ({}) for [{}], trying next",
-                            searchKey, score, mirrorTrack.getInfo().title);
-                    continue;
-                }
-
-                return loaded;
             } catch (Throwable t) {
                 log.debug("Mirror provider resolution error for pattern [{}]: {}", candidate, t.getMessage());
+                continue;
             }
 
+            List<AudioTrack> candidates = flatten(loaded);
+            if (candidates.isEmpty()) {
+                continue;
+            }
+
+            CandidateScorer.Decision decision = CandidateScorer.selectBestDecision(target, candidates);
+            if (!decision.rejected().isEmpty()) {
+                log.debug("Rejected {} candidate(s) for '{}': {}", decision.rejected().size(),
+                        safe(target.title), decision.rejected());
+            }
+            if (decision.selected() != null && decision.score() > bestScore) {
+                bestScore = decision.score();
+                bestTrack = decision.selected();
+                bestProvider = template;
+            }
+            if (decision.isConfident()) {
+                log.info("Resolved '{}' by '{}' via [{}] (score {}): {} ({})",
+                        safe(target.title), safe(target.author), template, decision.score(),
+                        safe(decision.selected().getInfo().title),
+                        decision.selected().getSourceManager() != null
+                                ? decision.selected().getSourceManager().getSourceName() : "unknown");
+                return decision.selected();
+            }
         }
 
+        if (bestTrack != null) {
+            log.info("Resolved '{}' by '{}' via [{}] with low confidence (score {}): {}",
+                    safe(target.title), safe(target.author), bestProvider, bestScore,
+                    safe(bestTrack.getInfo().title));
+            return bestTrack;
+        }
+
+        log.warn("No playable mirror matched '{}' by '{}' (isrc={}, {}ms) across {} provider(s)",
+                safe(target.title), safe(target.author), safe(target.isrc), target.length, providers.length);
         return AudioReference.NO_TRACK;
     }
 
-    private String buildSearchQuery(SolaceAudioTrack track) {
-        String title = track.getInfo().title;
-        String author = track.getInfo().author;
+    /**
+     * Renders one provider template for the target track, or returns null when the template
+     * needs data the track does not have (for example an ISRC provider for a track without one).
+     */
+    private String render(String template, AudioTrackInfo target) {
+        String candidate = template;
+
+        if (candidate.contains(ISRC_PATTERN)) {
+            String isrc = normalizeIsrc(target.isrc);
+            if (isrc == null) {
+                return null;
+            }
+            candidate = candidate.replace(ISRC_PATTERN, isrc);
+        }
+
+        if (candidate.contains(QUERY_PATTERN)) {
+            String query = buildSearchQuery(target);
+            if (query.isBlank()) {
+                return null;
+            }
+            candidate = candidate.replace(QUERY_PATTERN, query);
+        }
+        return candidate;
+    }
+
+    private static String normalizeIsrc(String isrc) {
+        if (isrc == null || isrc.isBlank()) {
+            return null;
+        }
+        String cleaned = isrc.replace("-", "").replace(" ", "").trim();
+        return VALID_ISRC.matcher(cleaned).matches() ? cleaned : null;
+    }
+
+    private static List<AudioTrack> flatten(AudioItem item) {
+        List<AudioTrack> tracks = new ArrayList<>();
+        if (item == null || item == AudioReference.NO_TRACK) {
+            return tracks;
+        }
+        if (item instanceof AudioPlaylist playlist) {
+            if (playlist.getTracks() != null) {
+                tracks.addAll(playlist.getTracks());
+            }
+            return tracks;
+        }
+        if (item instanceof AudioTrack track) {
+            tracks.add(track);
+        }
+        return tracks;
+    }
+
+    private String buildSearchQuery(AudioTrackInfo track) {
+        String title = track.title;
+        String author = track.author;
 
         if (author != null && !author.equalsIgnoreCase("Unknown Artist") && !author.isBlank()) {
             return author + " - " + title;
         }
         return title != null ? title : "";
+    }
+
+    private static String safe(String value) {
+        if (value == null) return "";
+        return value.replace('\n', ' ').replace('\r', ' ');
     }
 }

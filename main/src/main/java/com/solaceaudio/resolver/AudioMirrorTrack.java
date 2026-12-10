@@ -47,19 +47,54 @@ public abstract class AudioMirrorTrack extends SolaceAudioTrack {
         if (resolved instanceof AudioPlaylist playlist) {
             var tracks = playlist.getTracks();
             if (tracks.isEmpty()) {
-                throw new TrackResolutionException("Mirror search returned empty results for " + this.trackInfo.title);
+                throw new TrackResolutionException("Mirror search returned empty results for " + describeTrack());
             }
-            resolved = CandidateScorer.selectBest(this.trackInfo, tracks);
+            CandidateScorer.Decision decision = CandidateScorer.selectBestDecision(this.trackInfo, tracks);
+            resolved = decision.selected();
+            if (resolved == null) {
+                throw new TrackResolutionException("No acceptable version found for " + describeTrack()
+                        + (decision.rejected().isEmpty() ? "" : " — rejected: " + String.join("; ", decision.rejected())));
+            }
         }
 
-        if (resolved instanceof InternalAudioTrack internalTrack) {
-            internalTrack.setUserData(this.getUserData());
-            log.debug("Mirroring resolved {} via {}", this.trackInfo.title, internalTrack.getSourceManager().getSourceName());
-            processDelegate(internalTrack, executor);
-            return;
+        if (resolved instanceof AudioTrack mirror) {
+            if (mirror == this) {
+                throw new TrackResolutionException("Mirror resolution returned the source track itself for " + describeTrack());
+            }
+            mirror.setUserData(this.getUserData());
+            log.debug("Mirroring resolved '{}' via {}", this.trackInfo.title, describeSource(mirror));
+            if (mirror instanceof InternalAudioTrack internalTrack) {
+                processDelegate(internalTrack, executor);
+                return;
+            }
+            // Every lavaplayer/plugin track extends DelegatedAudioTrack and is therefore an
+            // InternalAudioTrack; a bare AudioTrack cannot be executed and must fail loudly
+            // instead of silently playing nothing.
+            throw new TrackResolutionException("Resolved mirror for " + describeTrack() + " from "
+                    + describeSource(mirror) + " is not executable (not an InternalAudioTrack)");
         }
 
-        throw new TrackResolutionException("Unable to resolve playable mirror candidate for: " + this.trackInfo.title);
+        throw new TrackResolutionException("Unable to resolve a playable mirror for " + describeTrack());
+    }
+
+    private String describeTrack() {
+        StringBuilder builder = new StringBuilder("'").append(this.trackInfo.title).append("'");
+        if (this.trackInfo.author != null && !this.trackInfo.author.isBlank()) {
+            builder.append(" by '").append(this.trackInfo.author).append('\'');
+        }
+        if (this.trackInfo.isrc != null && !this.trackInfo.isrc.isBlank()) {
+            builder.append(" (isrc=").append(this.trackInfo.isrc).append(')');
+        }
+        return builder.toString();
+    }
+
+    private static String describeSource(AudioTrack track) {
+        try {
+            var manager = track.getSourceManager();
+            return manager != null ? manager.getSourceName() : "unknown";
+        } catch (Exception ignored) {
+            return "unknown";
+        }
     }
 
     public CompletableFuture<AudioItem> resolveFromProviderAsync(String identifier) {

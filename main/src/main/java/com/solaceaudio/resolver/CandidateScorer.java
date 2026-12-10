@@ -3,16 +3,50 @@ package com.solaceaudio.resolver;
 import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
 import com.sedmelluq.discord.lavaplayer.track.AudioTrackInfo;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
+/**
+ * Ranks mirror candidates against the Spotify track that was requested.
+ *
+ * <p>Scoring is deliberately conservative: a candidate that describes a different recording
+ * edition, or whose title/artist share too little with the target, is rejected outright instead
+ * of being down-ranked. A rejected candidate can never win by accumulating duration points,
+ * which is what caused remixes and live takes to be selected in the past.
+ */
 public final class CandidateScorer {
+
+    /** Score assigned to candidates that must never be played for the requested track. */
+    public static final int REJECTED = -100;
+
+    /** Score at or above which a candidate is treated as a confident match. */
+    public static final int CONFIDENT = 70;
+
+    /** Minimum score accepted by {@link #selectBest(AudioTrackInfo, List)}. */
+    public static final int MINIMUM_ACCEPTABLE = 15;
+
+    private static final Set<String> STOPWORDS = Set.of(
+            "the", "a", "an", "and", "of", "in", "on", "for", "to", "from", "with", "feat", "ft", "featuring"
+    );
 
     private CandidateScorer() {}
 
-    public static int score(AudioTrackInfo target, AudioTrackInfo candidate) {
-        if (target == null || candidate == null) return -100;
+    /** Result of ranking a candidate list, including why the losers lost. */
+    public record Decision(AudioTrack selected, int score, List<String> rejected) {
+        public boolean isConfident() {
+            return selected != null && score >= CONFIDENT;
+        }
+    }
 
-        // 1. ISRC exact match check: International Standard Recording Code is authoritative
+    public static int score(AudioTrackInfo target, AudioTrackInfo candidate) {
+        if (target == null || candidate == null) {
+            return REJECTED;
+        }
+
+        // ISRC exact match: International Standard Recording Code is authoritative
         if (target.isrc != null && !target.isrc.isBlank() && candidate.isrc != null && !candidate.isrc.isBlank()) {
             String cleanTargetIsrc = target.isrc.replace("-", "").trim();
             String cleanCandIsrc = candidate.isrc.replace("-", "").trim();
@@ -21,114 +55,160 @@ public final class CandidateScorer {
             }
         }
 
+        EditionProfile targetEdition = EditionProfile.of(target.title);
+        EditionProfile candidateEdition = EditionProfile.of(candidate.title);
+        String editionConflict = EditionProfile.incompatibility(targetEdition, candidateEdition);
+        if (editionConflict != null) {
+            return REJECTED;
+        }
+
+        Set<String> targetTitleWords = words(TrackNormalizer.normalize(target.title));
+        Set<String> candidateTitleWords = words(TrackNormalizer.normalize(candidate.title));
         String normTargetTitle = TrackNormalizer.normalize(target.title);
-        String normCandTitle = TrackNormalizer.normalize(candidate.title);
+        String normCandidateTitle = TrackNormalizer.normalize(candidate.title);
 
-        String normTargetAuthor = TrackNormalizer.normalize(target.author);
-        String normCandAuthor = TrackNormalizer.normalize(candidate.author);
-
-        int titleScore = 0;
-        boolean titleMatched = false;
-
-        if (!normTargetTitle.isEmpty() && !normCandTitle.isEmpty()) {
-            if (normCandTitle.contains(normTargetTitle) || normTargetTitle.contains(normCandTitle)) {
-                titleScore += 35;
-                titleMatched = true;
-            } else {
-                String[] words = normTargetTitle.split("\\s+");
-                int matchCount = 0;
-                int validWords = 0;
-                for (String word : words) {
-                    if (word.length() > 2) {
-                        validWords++;
-                        if (normCandTitle.contains(word)) {
-                            matchCount++;
-                        }
-                    }
-                }
-                if (validWords > 0 && matchCount > 0) {
-                    titleScore += (int) (((double) matchCount / validWords) * 30);
-                    titleMatched = (matchCount >= 2) || (matchCount == validWords);
-                }
-            }
+        if (targetTitleWords.isEmpty() || candidateTitleWords.isEmpty()) {
+            return REJECTED;
         }
 
-        int authorScore = 0;
-        boolean authorMatched = false;
-        if (!normTargetAuthor.isEmpty() && !normTargetAuthor.equalsIgnoreCase("unknown artist") && !normTargetAuthor.equalsIgnoreCase("youtube")) {
-            if (normCandAuthor.contains(normTargetAuthor) || normCandTitle.contains(normTargetAuthor)) {
-                authorScore += 25;
-                authorMatched = true;
-            }
+        double similarity = similarity(targetTitleWords, candidateTitleWords);
+        boolean titleExact = !normTargetTitle.isEmpty() && normTargetTitle.equals(normCandidateTitle);
+        boolean titleContained = !normTargetTitle.isEmpty() && !normCandidateTitle.isEmpty()
+                && (normCandidateTitle.contains(normTargetTitle) || normTargetTitle.contains(normCandidateTitle));
+
+        boolean authorMatched = authorMatches(target, candidate);
+
+        if (!titleExact && !titleContained && similarity < 0.5) {
+            return REJECTED;
+        }
+        if (!authorMatched && similarity < 0.85 && !titleExact) {
+            return REJECTED;
         }
 
-        // HARD GUARD: If neither title nor author matches at all, immediately reject
-        // This prevents duration or tag matching from accidentally selecting an entirely unrelated song
-        if (!titleMatched && !authorMatched && titleScore == 0) {
-            return -100;
+        int score = 0;
+        if (titleExact) {
+            score += 40;
+        } else if (titleContained) {
+            score += 32;
+        } else {
+            score += (int) Math.round(similarity * 30);
         }
 
-        int score = titleScore + authorScore;
-
-        if (target.length > 0 && target.length < Long.MAX_VALUE && candidate.length > 0 && candidate.length < Long.MAX_VALUE) {
-            long deltaMs = Math.abs(target.length - candidate.length);
-            if (deltaMs <= 2000) {
-                score += 35;
-            } else if (deltaMs <= 5000) {
-                score += 25; 
-            } else if (deltaMs <= 10000) {
-                score += 10;
-            } else if (deltaMs > 30000) {
-                // Strict duration guard: prevent matching full albums, extended live sets, or 10m+ videos to standard tracks
-                if (deltaMs > 60000 && !TrackNormalizer.containsMarker(target.title, "live")
-                        && !TrackNormalizer.containsMarker(target.title, "mix")
-                        && !TrackNormalizer.containsMarker(target.title, "extended")) {
-                    return -100;
-                }
-                score -= 40; 
-            }
+        if (authorMatched) {
+            score += 25;
         }
 
-        score += evaluatePenalty("live", target.title, candidate.title, 40);
-        score += evaluatePenalty("cover", target.title, candidate.title, 50);
-        score += evaluatePenalty("karaoke", target.title, candidate.title, 60);
-        score += evaluatePenalty("acoustic", target.title, candidate.title, 30);
-        score += evaluatePenalty("slowed", target.title, candidate.title, 35);
-        score += evaluatePenalty("reverb", target.title, candidate.title, 30);
-        score += evaluatePenalty("instrumental", target.title, candidate.title, 35);
+        score += durationScore(target, candidate);
+        score += editionScore(targetEdition, candidateEdition);
 
         return score;
     }
 
-    private static int evaluatePenalty(String tag, String targetTitle, String candTitle, int penalty) {
-        boolean targetHas = TrackNormalizer.containsMarker(targetTitle, tag);
-        boolean candHas = TrackNormalizer.containsMarker(candTitle, tag);
-
-        if (candHas && !targetHas) {
-            return -penalty;
-        }
-        if (targetHas && candHas) {
-            return 15;
-        }
-        return 0;
+    public static AudioTrack selectBest(AudioTrackInfo target, List<AudioTrack> candidates) {
+        Decision decision = selectBestDecision(target, candidates);
+        return decision.selected();
     }
 
-    public static AudioTrack selectBest(AudioTrackInfo target, List<AudioTrack> candidates) {
+    public static Decision selectBestDecision(AudioTrackInfo target, List<AudioTrack> candidates) {
         if (candidates == null || candidates.isEmpty()) {
-            return null;
+            return new Decision(null, REJECTED, List.of());
         }
 
         AudioTrack bestTrack = null;
         int highestScore = Integer.MIN_VALUE;
+        List<String> rejected = new ArrayList<>();
 
         for (AudioTrack current : candidates) {
             int currentScore = score(target, current.getInfo());
+            if (currentScore <= REJECTED) {
+                rejected.add(current.getInfo().title + " — different version or unrelated");
+                continue;
+            }
             if (currentScore > highestScore) {
                 highestScore = currentScore;
                 bestTrack = current;
+            } else if (currentScore < MINIMUM_ACCEPTABLE) {
+                rejected.add(current.getInfo().title + " — low similarity");
             }
         }
 
-        return highestScore >= 15 ? bestTrack : null;
+        if (bestTrack == null || highestScore < MINIMUM_ACCEPTABLE) {
+            return new Decision(null, highestScore == Integer.MIN_VALUE ? REJECTED : highestScore, rejected);
+        }
+        return new Decision(bestTrack, highestScore, rejected);
+    }
+
+    private static boolean authorMatches(AudioTrackInfo target, AudioTrackInfo candidate) {
+        Set<String> targetAuthor = words(TrackNormalizer.normalize(target.author));
+        if (targetAuthor.isEmpty()) {
+            return false;
+        }
+        Set<String> haystack = words(TrackNormalizer.normalize(candidate.author));
+        haystack.addAll(words(TrackNormalizer.normalize(candidate.title)));
+        for (String word : targetAuthor) {
+            if (haystack.contains(word)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int durationScore(AudioTrackInfo target, AudioTrackInfo candidate) {
+        if (target.length <= 0 || target.length == Long.MAX_VALUE
+                || candidate.length <= 0 || candidate.length == Long.MAX_VALUE) {
+            return 0;
+        }
+        long deltaMs = Math.abs(target.length - candidate.length);
+        if (deltaMs <= 2000) {
+            return 35;
+        }
+        if (deltaMs <= 5000) {
+            return 25;
+        }
+        if (deltaMs <= 10000) {
+            return 10;
+        }
+        if (deltaMs <= 30000) {
+            return -10;
+        }
+        return -40;
+    }
+
+    private static int editionScore(EditionProfile target, EditionProfile candidate) {
+        int score = 0;
+        for (String marker : target.identityTokens()) {
+            if (candidate.identityTokens().contains(marker)) {
+                score += 10;
+            }
+        }
+        return score;
+    }
+
+    private static double similarity(Set<String> target, Set<String> candidate) {
+        int shared = 0;
+        for (String word : target) {
+            if (candidate.contains(word)) {
+                shared++;
+            }
+        }
+        if (shared == 0) {
+            return 0;
+        }
+        double jaccard = (double) shared / (target.size() + candidate.size() - shared);
+        double coverage = (double) shared / target.size();
+        return Math.max(jaccard, coverage * 0.9);
+    }
+
+    private static Set<String> words(String normalized) {
+        Set<String> out = new LinkedHashSet<>();
+        if (normalized == null || normalized.isBlank()) {
+            return out;
+        }
+        for (String word : normalized.toLowerCase(Locale.ROOT).split("\\s+")) {
+            if (word.length() > 2 && !STOPWORDS.contains(word)) {
+                out.add(word);
+            }
+        }
+        return out;
     }
 }
