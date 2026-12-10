@@ -224,7 +224,21 @@ public class AmazonMusicAudioSourceManager extends MirroringSourceManager {
         String uri = data.has("url") ? data.get("url").asText() : "https://music.amazon.com/tracks/" + identifier;
         String artworkUrl = data.has("image") ? data.get("image").asText() : null;
         String isrc = data.has("isrc") && !data.get("isrc").isNull() ? data.get("isrc").asText() : null;
-        long length = data.has("duration") ? data.get("duration").asLong() * 1000 : 0;
+        // The proxy API may expose duration under several field names.
+        // "duration" is in seconds; "durationMillis" / "length" / "runtime" are tried as
+        // seconds too (multiply ×1000) unless the value is suspiciously large (> 1 hour in ms),
+        // in which case it is already in milliseconds and used directly.
+        long length = 0;
+        for (String field : new String[]{"duration", "durationMillis", "length", "runtime"}) {
+            if (data.has(field) && !data.get(field).isNull()) {
+                long raw = data.get(field).asLong(0);
+                if (raw > 0) {
+                    // Heuristic: values > 7_200_000 are almost certainly already in ms
+                    length = (raw > 7_200_000L) ? raw : raw * 1000L;
+                    break;
+                }
+            }
+        }
         
         String albumName = null;
         String albumUrl = null;
