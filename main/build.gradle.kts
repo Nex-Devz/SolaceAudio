@@ -27,6 +27,7 @@ dependencies {
     implementation("com.github.topi314.lavalyrics:lavalyrics:1.0.0")
 
     testImplementation("dev.arbjerg:lavaplayer:2.2.7")
+    testImplementation("com.fasterxml.jackson.core:jackson-databind:2.17.0")
     testImplementation("com.github.topi314.lavalyrics:lavalyrics:1.0.0")
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
@@ -36,7 +37,7 @@ tasks.test {
     useJUnitPlatform()
     systemProperty("file.encoding", "UTF-8")
     // Allow opt-in network diagnostics to be triggered with -Dsolace.yt.probe=true
-    listOf("solace.yt.probe").forEach { key ->
+    listOf("solace.yt.probe", "solaceaudio.liveTests").forEach { key ->
         (System.getProperty(key))?.let { systemProperty(key, it) }
     }
 }
