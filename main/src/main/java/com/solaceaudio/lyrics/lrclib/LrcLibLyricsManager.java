@@ -166,29 +166,37 @@ public class LrcLibLyricsManager implements AudioLyricsManager {
 
     @Nullable
     private JsonNode selectBestMatch(JsonNode results, String targetTitle, String targetArtist) {
-        String normTitle = targetTitle != null ? targetTitle.toLowerCase() : "";
+        String normTitle  = targetTitle  != null ? targetTitle.toLowerCase()  : "";
         String normArtist = targetArtist != null ? targetArtist.toLowerCase() : "";
 
-        JsonNode fallback = null;
+        JsonNode bestNode  = null;
+        int      bestScore = -1;
+
         for (JsonNode item : results) {
             if (item.path("instrumental").asBoolean(false)) {
                 continue;
             }
-
-            String trackName = item.path("trackName").asText("").toLowerCase();
-            String artistName = item.path("artistName").asText("").toLowerCase();
-
-            if (!normTitle.isEmpty() && !normArtist.isEmpty() &&
-                    trackName.contains(normTitle) && artistName.contains(normArtist)) {
-                return item;
+            // Skip results that have no actual lyrics content
+            if (!item.hasNonNull("syncedLyrics") && !item.hasNonNull("plainLyrics")) {
+                continue;
             }
 
-            if (fallback == null && (item.hasNonNull("syncedLyrics") || item.hasNonNull("plainLyrics"))) {
-                fallback = item;
+            String trackName  = item.path("trackName").asText("").toLowerCase();
+            String artistName = item.path("artistName").asText("").toLowerCase();
+
+            int score = 0;
+            if (!normTitle.isEmpty()  && trackName.contains(normTitle))   score += 10;
+            if (!normArtist.isEmpty() && artistName.contains(normArtist)) score += 10;
+            // Prefer synced (time-stamped) lyrics over plain text
+            if (item.hasNonNull("syncedLyrics")) score += 1;
+
+            if (score > bestScore) {
+                bestScore = score;
+                bestNode  = item;
             }
         }
 
-        return fallback;
+        return bestNode;
     }
 
     @Nullable
