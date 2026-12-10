@@ -198,7 +198,7 @@ public class SpotifyTokenTracker {
             { "GEYTIOJZGY4DONBZHE2TGNJZGEYDSNBVGM2TMNZYGI3TMOJTG4YTOOBTHA2DOOJWGU3TCMBUGQ3TIMZRGI2TCMBYGI4DCMRRGE2DEMJXHA4TSOJW", "59" }
     };
 
-    private static final String EMBED_WIDGET_URL = "https://open.spotify.com/embed/track/4cOdK2wGLETKBW3PvgPWqT";
+    private static final String EMBED_WIDGET_URL = "https://open.spotify.com/embed/track/4uLU6hMCjMI75M1A2tKUQC";
 
     private String[] getOrFetchNuance() throws IOException {
         if (cachedNuanceSecret != null && cachedNuanceExpires != null && cachedNuanceExpires.isAfter(Instant.now())) {

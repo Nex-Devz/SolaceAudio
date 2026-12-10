@@ -187,26 +187,66 @@ public class SpotifyAudioSourceManager extends MirroringSourceManager implements
                 return resolveShareUrl(identifier, preview);
             }
 
-            Matcher matcher = URL_PATTERN.matcher(identifier);
-            if (!matcher.find()) {
+            ParsedLink link = parseLink(identifier);
+            if (link == null) {
                 return null;
             }
 
-            String id = matcher.group("identifier");
-            switch (matcher.group("type")) {
+            switch (link.type()) {
                 case "track":
-                    return getTrack(id, preview);
+                    return getTrack(link.id(), preview);
                 case "album":
-                    return getAlbum(id, preview);
+                    return getAlbum(link.id(), preview);
                 case "playlist":
-                    return getPlaylist(id, preview);
+                    return getPlaylist(link.id(), preview);
                 case "artist":
-                    return getArtist(id, preview);
+                    return getArtist(link.id(), preview);
+                default:
+                    return null;
             }
         } catch (IOException e) {
             throw new FriendlyException("Failed to load Spotify item", FriendlyException.Severity.SUSPICIOUS, e);
         }
+    }
+
+    /** Type and id extracted from an open.spotify.com URL or a spotify: URI. */
+    public record ParsedLink(String type, String id) {}
+
+    /**
+     * Accepts every link shape Spotify hands out: https URLs (including /intl-xx/ and /embed/
+     * variants, with or without the user segment) and spotify: URIs.
+     */
+    public static ParsedLink parseLink(String identifier) {
+        if (identifier == null || identifier.isBlank()) {
+            return null;
+        }
+        String value = identifier.trim();
+
+        if (value.regionMatches(true, 0, "spotify:", 0, 8)) {
+            String[] parts = value.split(":");
+            if (parts.length >= 3) {
+                String type = parts[1].toLowerCase(java.util.Locale.ROOT);
+                String id = parts[2];
+                if (id.matches("[A-Za-z0-9]{10,}") && isSupportedType(type)) {
+                    return new ParsedLink(type, id);
+                }
+            }
+            return null;
+        }
+
+        Matcher matcher = URL_PATTERN.matcher(value);
+        if (matcher.find()) {
+            String type = matcher.group("type").toLowerCase(java.util.Locale.ROOT);
+            String id = matcher.group("identifier");
+            if (isSupportedType(type) && id != null && !id.isEmpty()) {
+                return new ParsedLink(type, id);
+            }
+        }
         return null;
+    }
+
+    private static boolean isSupportedType(String type) {
+        return "track".equals(type) || "album".equals(type) || "playlist".equals(type) || "artist".equals(type);
     }
 
     private AudioItem resolveShareUrl(String url, boolean preview) throws IOException {
@@ -795,6 +835,9 @@ public class SpotifyAudioSourceManager extends MirroringSourceManager implements
                 .path("visuals").path("avatarImage").path("sources"));
 
         int totalTracks = album.path("tracks").path("totalCount").asInt(0);
+        if (totalTracks <= 0) {
+            totalTracks = album.path("tracksV2").path("totalCount").asInt(0);
+        }
 
         JsonNode trackItems = album.path("tracks").path("items");
         if (!trackItems.isArray()) {
@@ -890,8 +933,11 @@ public class SpotifyAudioSourceManager extends MirroringSourceManager implements
             contentItems.forEach(allItems::add);
         }
 
-        if (totalTracks > 343 && playlistPageLimit > 1) {
-            int pagesToFetch = Math.min((totalTracks + 342) / 343, playlistPageLimit);
+        if ((totalTracks > allItems.size() || allItems.size() >= 343) && playlistPageLimit > 1) {
+            int pagesToFetch = totalTracks > 0
+                    ? Math.min((totalTracks + 342) / 343, playlistPageLimit)
+                    : playlistPageLimit;
+            pagesToFetch = Math.max(pagesToFetch, Math.min(playlistPageLimit, (allItems.size() / 343) + 2));
             java.util.concurrent.CompletableFuture<?>[] pageFutures = new java.util.concurrent.CompletableFuture<?>[pagesToFetch - 1];
             java.util.List<java.util.List<JsonNode>> concurrentPages = new ArrayList<>(java.util.Collections.nCopies(pagesToFetch - 1, null));
 
@@ -923,12 +969,17 @@ public class SpotifyAudioSourceManager extends MirroringSourceManager implements
 
         List<String> collectedIds = new ArrayList<>();
         List<AudioTrack> tracks = new ArrayList<>();
+        int skipped = 0;
         for (JsonNode item : allItems) {
             JsonNode trackData = item.path("itemV2").path("data");
-            if (trackData.isMissingNode() || trackData.isNull())
+            if (trackData.isMissingNode() || trackData.isNull()) {
+                skipped++;
                 continue;
-            if (!"Track".equals(trackData.path("__typename").asText("")))
+            }
+            if (!"Track".equals(trackData.path("__typename").asText(""))) {
+                skipped++;
                 continue;
+            }
             String tid = extractIdFromUri(trackData.path("uri").asText(""));
             if (!tid.isEmpty())
                 collectedIds.add(tid);
@@ -954,6 +1005,10 @@ public class SpotifyAudioSourceManager extends MirroringSourceManager implements
 
         if (tracks.isEmpty())
             return AudioReference.NO_TRACK;
+        if (skipped > 0) {
+            log.info("Spotify playlist '{}' contained {} item(s) that are not playable tracks (local files or unavailable); {} resolved",
+                    playlistName, skipped, tracks.size());
+        }
         return new SpotifyAudioPlaylist(playlistName, tracks, SolaceAudioPlaylist.Type.PLAYLIST,
                 playlistUrl, playlistArtwork, owner, totalTracks);
     }
