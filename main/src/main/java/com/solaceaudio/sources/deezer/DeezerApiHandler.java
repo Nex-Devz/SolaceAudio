@@ -256,7 +256,11 @@ public class DeezerApiHandler {
 
     public String getStreamUrl(String trackId) {
         String direct = getDirectStreamUrl(trackId);
-        if (direct != null) {
+        // If the resolved URL points to the preview CDN it means the session has no ARL
+        // (or only a free-tier license_token) and Deezer returned a 30-second preview
+        // instead of the full track.  Treat this as a failed resolution so the caller
+        // can fall through to the next provider rather than silently playing a preview.
+        if (direct != null && !direct.contains("cdnt-preview.dzcdn.net")) {
             return direct;
         }
 

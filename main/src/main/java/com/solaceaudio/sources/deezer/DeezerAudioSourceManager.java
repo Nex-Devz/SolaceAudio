@@ -352,6 +352,14 @@ public class DeezerAudioSourceManager extends SolaceAudioSourceManager {
             return null;
         }
 
+        // A track the API marks unreadable has no stream this client can fetch (country block
+        // or missing Deezer session/ARL). Returning it anyway makes the resolver pick a mirror
+        // that only fails later, during playback, instead of falling through to the next
+        // provider. Report no match so the caller can try YouTube/SoundCloud.
+        if (node.has("readable") && !node.get("readable").asBoolean(true)) {
+            return null;
+        }
+
         String title = getField(node, "title", "title_short");
         if (title == null) {
             return null;
