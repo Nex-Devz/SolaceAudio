@@ -32,6 +32,11 @@ public final class CandidateScorer {
             "the", "a", "an", "and", "of", "in", "on", "for", "to", "from", "with", "feat", "ft", "featuring"
     );
 
+    /** Title markers that mean the running time is expected to differ from the studio cut. */
+    private static final Set<String> DURATION_VARIANT_MARKERS = Set.of(
+            "live", "mix", "extended", "edit", "nightcore", "sped up", "slowed"
+    );
+
     private CandidateScorer() {}
 
     /** Result of ranking a candidate list, including why the losers lost. */
@@ -82,6 +87,10 @@ public final class CandidateScorer {
             return REJECTED;
         }
         if (!authorMatched && similarity < 0.85 && !titleExact) {
+            return REJECTED;
+        }
+
+        if (durationMismatch(target, candidate)) {
             return REJECTED;
         }
 
@@ -172,6 +181,28 @@ public final class CandidateScorer {
             return -10;
         }
         return -40;
+    }
+
+    /**
+     * A candidate whose length differs by more than a minute is a different recording — a full
+     * album, an extended video, a live set — no matter how well the title matches. Variants
+     * that legitimately change the running time (live takes, edits, mixes) are exempt, because
+     * their length is expected to differ from the studio cut.
+     */
+    private static boolean durationMismatch(AudioTrackInfo target, AudioTrackInfo candidate) {
+        if (target.length <= 0 || target.length == Long.MAX_VALUE
+                || candidate.length <= 0 || candidate.length == Long.MAX_VALUE) {
+            return false;
+        }
+        if (Math.abs(target.length - candidate.length) <= 60000) {
+            return false;
+        }
+        for (String marker : DURATION_VARIANT_MARKERS) {
+            if (TrackNormalizer.containsMarker(target.title, marker)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static int editionScore(EditionProfile target, EditionProfile candidate) {
