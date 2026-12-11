@@ -17,10 +17,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   reporting `FINISHED`.
 
 - **BUG-3 — Lavalink no longer crashes on startup with `lavalyrics-plugin 1.1.0` installed**:
-  Added `@ConditionalOnMissingClass("com.github.topi314.lavalyrics.plugin.LavaLyricsPlugin")` to
-  `LyricsController`, supplementing the existing `AudioLyricsRestHandler` guard. When either
-  LavaLyrics class is present, SolaceAudio skips its own lyrics controller bean, eliminating
-  the `Ambiguous mapping` `IllegalStateException` that prevented the server from reaching ready
+  `LyricsController` now carries a single `@ConditionalOnMissingClass` listing both LavaLyrics
+  plugin markers (`AudioLyricsRestHandler` for 1.0.0, `LavaLyricsPlugin` for 1.1.0). When either
+  class is present, SolaceAudio skips its own lyrics controller bean, eliminating the
+  `Ambiguous mapping` `IllegalStateException` that prevented the server from reaching ready
   state.
 
 - **BUG-4 — Amazon Music tracks now report the correct duration instead of 0**:
@@ -28,6 +28,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   The proxy API does not always use that key. The fix checks `"duration"`, `"durationMillis"`,
   `"length"`, and `"runtime"` in order, stopping at the first non-zero value. A heuristic
   distinguishes seconds from milliseconds (values above 7 200 000 are treated as already in ms).
+
+- **BUG-7 — Mirror resolution no longer accepts a track of the wrong length**:
+  `CandidateScorer` again rejects outright any candidate whose duration differs from the request
+  by more than 60 seconds, so a full album, an extended video or a live set can no longer win
+  the ranking just because its title matches. Variants that legitimately change the running
+  time (live, mix, extended, edit, nightcore, sped up, slowed) stay exempt.
 
 - **BUG-6 — `GET /v4/lyrics/search` now returns the correct song instead of an unrelated cover**:
   `LrcLibLyricsManager.selectBestMatch()` previously returned the first search result that had

@@ -178,7 +178,7 @@
                 <p class="release-entry__meta">
                   <span>10 Dec 2026</span>
                   <span class="meta-sep" aria-hidden="true"></span>
-                  <span>10 changes</span>
+                  <span>11 changes</span>
                 </p>
               </div>
               <div class="release-entry__actions">
@@ -190,12 +190,13 @@
             </header>
             <div class="release-entry__body">
               <section class="release-group release-group--fixed">
-                <h3><span class="release-group__dot" aria-hidden="true"></span>Fixed<span class="release-group__count">4</span></h3>
+                <h3><span class="release-group__dot" aria-hidden="true"></span>Fixed<span class="release-group__count">5</span></h3>
                 <ul>
                   <li><strong>Deezer mirror no longer plays a 30-second preview.</strong> A resolved <code>cdnt-preview.dzcdn.net</code> URL is treated as a failed resolution, so the mirror ladder falls through to the next provider instead of ending the track early.</li>
                   <li><strong>Lavalink starts with lavalyrics 1.1.0 installed.</strong> The lyrics controller yields to <code>lavalyrics</code> when that plugin is present, removing the <code>Ambiguous mapping</code> crash at startup.</li>
                   <li><strong>Amazon Music reports a real duration.</strong> <code>mapTrack()</code> now checks <code>duration</code>, <code>durationMillis</code>, <code>length</code> and <code>runtime</code> instead of reading a single field.</li>
                   <li><strong>Lyrics search returns the right song.</strong> Every LrcLib candidate is scored on title, artist and synced lyrics, so a cover no longer wins over the requested track.</li>
+                  <li><strong>Mirror resolution rejects the wrong length.</strong> A candidate more than a minute off the requested duration is rejected outright, so a full album or an extended video can no longer win on a matching title.</li>
                 </ul>
               </section>
               <section class="release-group release-group--changed">
