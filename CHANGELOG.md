@@ -4,7 +4,7 @@ All notable changes to SolaceAudio are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.36] - 2026-12-12
 
 ### Added
 
@@ -293,6 +293,7 @@ versioned release artifacts; 1.0.23 artifacts on JitPack are unaffected.
 - Mirror fallback now warns when it is enabled but no mirror source is
   registered.
 
+[1.0.36]: https://github.com/Nex-Devz/SolaceAudio/releases/tag/1.0.36
 [1.0.35]: https://github.com/Nex-Devz/SolaceAudio/releases/tag/1.0.35
 [1.0.34]: https://github.com/Nex-Devz/SolaceAudio/releases/tag/1.0.34
 [1.0.33]: https://github.com/Nex-Devz/SolaceAudio/releases/tag/1.0.33
