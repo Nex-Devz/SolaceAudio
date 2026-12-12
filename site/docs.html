@@ -99,6 +99,7 @@
           <li><a href="#install">Install</a></li>
           <li><a href="#youtube">YouTube &amp; datacenter IPs</a></li>
           <li><a href="#configuration">Configuration</a></li>
+          <li><a href="#crossfade">Crossfade</a></li>
           <li><a href="#prefixes">Search prefixes</a></li>
           <li><a href="#api">REST API</a></li>
           <li><a href="#build">Build from source</a></li>
@@ -356,10 +357,40 @@ curl -G <span class="tok-s">"http://localhost:2333/v4/loadtracks"</span> \
               <tr><td><code>jiosaavn.quality</code></td><td><code>320kbps</code></td><td>Drop to <code>160kbps</code> to halve node bandwidth with little perceived loss.</td></tr>
               <tr><td><code>maxDiskCacheMb</code></td><td><code>10240</code></td><td>Disk cache quota. LRU entries are evicted when the limit is reached.</td></tr>
               <tr><td><code>passthrough</code></td><td><code>false</code></td><td>Deliver raw Opus frames when no DSP filter is active. Lower CPU, no transcoding.</td></tr>
+              <tr><td><code>crossfade.enabled</code></td><td><code>false</code></td><td>Overlap the end of a track with the start of the next one. Driven by the bot, see <a href="#crossfade">Crossfade</a>.</td></tr>
               <tr><td><code>mirror</code></td><td><code>true</code></td><td>Resolve an alternative source when direct YouTube playback is refused.</td></tr>
               <tr><td><code>lyrics.enabled</code></td><td><code>true</code></td><td>Enable the four-provider lyrics routes and the per-player lyrics endpoint.</td></tr>
             </tbody>
           </table>
+        </section>
+
+        <section id="crossfade">
+          <h2>Crossfade</h2>
+          <p>With <code>plugins.solaceaudio.crossfade.enabled</code> turned on, the bot can overlap the
+          tail of the current track with the head of the next one. Both streams are mixed with an
+          equal-power gain pair - the current track is scaled by <code>cos(t * PI / 2)</code> and the
+          next track by <code>sin(t * PI / 2)</code> - and the sum is clamped to
+          <code>[-1, 1]</code>.</p>
+          <p>Lavalink has no queue, so the bot drives the transition itself. Before it starts the
+          current track it sends the next one inside the plugin filter:</p>
+          <pre><code>"filters": {
+  "pluginFilters": {
+    "crossfade": {
+      "guildId": 1234567890,
+      "durationMs": 210000,
+      "crossfadeMs": 5000,
+      "curve": "sinusoidal",
+      "nextTrack": "<base64 encoded track>"
+    }
+  }
+}</code></pre>
+          <p><code>durationMs</code> is the length of the current track, <code>crossfadeMs</code> the
+          length of the overlap (it falls back to <code>crossfade.defaultDurationMs</code>) and
+          <code>nextTrack</code> is the next track encoded the way Lavalink encodes tracks. When the
+          window closes, the bot plays the next track with <code>position</code> set to the crossfade
+          length, so the overlapping part is not repeated.</p>
+          <p>The crossfade is skipped when <code>plugins.solaceaudio.passthrough</code> is on - it
+          needs PCM - and for live streams.</p>
         </section>
 
         <section id="prefixes">

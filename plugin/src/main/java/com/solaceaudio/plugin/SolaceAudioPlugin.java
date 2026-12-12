@@ -1,6 +1,7 @@
 package com.solaceaudio.plugin;
 
 import com.sedmelluq.discord.lavaplayer.player.AudioPlayerManager;
+import com.solaceaudio.filter.CrossfadeRegistry;
 import com.solaceaudio.sources.amazon.AmazonMusicAudioSourceManager;
 import com.solaceaudio.plugin.config.*;
 import com.solaceaudio.sources.gaana.GaanaAudioSourceManager;
@@ -32,6 +33,7 @@ public class SolaceAudioPlugin implements AudioPlayerManagerConfiguration {
     private final SolaceAudioConfig pluginConfig;
     private final SolaceAudioSourcesConfig sourcesConfig;
     private com.solaceaudio.filter.SolaceFilterFactory filterFactory;
+    private CrossfadeRegistry crossfadeRegistry;
     private AudioPlayerManager manager;
     private JioSaavnAudioSourceManager jioSaavn;
     private GaanaAudioSourceManager gaana;
@@ -355,10 +357,29 @@ public class SolaceAudioPlugin implements AudioPlayerManagerConfiguration {
         return this.filterFactory;
     }
 
+    @org.springframework.context.annotation.Bean
+    public CrossfadeRegistry crossfadeRegistry() {
+        this.crossfadeRegistry = new CrossfadeRegistry();
+        return this.crossfadeRegistry;
+    }
+
+    @org.springframework.context.annotation.Bean
+    public CrossfadeFilterExtension crossfadeFilterExtension(CrossfadeRegistry registry) {
+        return new CrossfadeFilterExtension(registry, this.pluginConfig);
+    }
+
+    @org.springframework.context.annotation.Bean
+    public CrossfadePluginEventHandler crossfadePluginEventHandler(CrossfadeRegistry registry) {
+        return new CrossfadePluginEventHandler(registry);
+    }
+
     @NotNull
     @Override
     public AudioPlayerManager configure(@NotNull AudioPlayerManager manager) {
         this.manager = manager;
+        if (this.crossfadeRegistry != null) {
+            this.crossfadeRegistry.setManager(manager);
+        }
 
         if (this.jioSaavn != null && this.sourcesConfig.isJiosaavn()) {
             log.info("Registering JioSaavn audio source manager...");

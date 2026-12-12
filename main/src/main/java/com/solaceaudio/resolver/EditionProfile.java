@@ -202,7 +202,7 @@ public final class EditionProfile {
         Set<String> candidateDetail = detailWords(candidate);
 
         if (targetDetail.isEmpty() && candidateDetail.isEmpty()) {
-            return null;
+            return null;    
         }
         if (targetDetail.isEmpty() || candidateDetail.isEmpty()) {
             // One side adds a venue/producer/edit detail the other does not name, so identity

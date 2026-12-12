@@ -19,6 +19,11 @@ public class SolaceAudioConfig {
             "bcsearch:" + QUERY_PATTERN
     };
     private boolean passthrough = false;
+    private final Crossfade crossfade = new Crossfade();
+
+    public Crossfade getCrossfade() {
+        return crossfade;
+    }
 
     public boolean isPassthrough() {
         return passthrough;
@@ -34,5 +39,55 @@ public class SolaceAudioConfig {
 
     public void setProviders(String[] providers) {
         this.providers = providers;
+    }
+
+    /** True-overlap crossfade between the end of a track and the start of the next one. */
+    public static class Crossfade {
+
+        private boolean enabled = false;
+        private int defaultDurationMs = 5000;
+        private String curve = "sinusoidal";
+        private String mode = "equalPower";
+        private int preloadAheadMs = 1500;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public int getDefaultDurationMs() {
+            return defaultDurationMs;
+        }
+
+        public void setDefaultDurationMs(int defaultDurationMs) {
+            this.defaultDurationMs = defaultDurationMs;
+        }
+
+        public String getCurve() {
+            return curve;
+        }
+
+        public void setCurve(String curve) {
+            this.curve = curve;
+        }
+
+        public String getMode() {
+            return mode;
+        }
+
+        public void setMode(String mode) {
+            this.mode = mode;
+        }
+
+        public int getPreloadAheadMs() {
+            return preloadAheadMs;
+        }
+
+        public void setPreloadAheadMs(int preloadAheadMs) {
+            this.preloadAheadMs = preloadAheadMs;
+        }
     }
 }

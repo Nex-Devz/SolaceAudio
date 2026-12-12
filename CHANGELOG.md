@@ -4,6 +4,36 @@ All notable changes to SolaceAudio are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **True-overlap crossfade between two tracks**: a new `crossfade` plugin filter overlaps the
+  tail of the current track with the head of the next one. Both streams are mixed with an
+  equal-power gain pair - the current track is scaled by `cos(t * PI / 2)` and the next track by
+  `sin(t * PI / 2)` - and the sum is clamped to `[-1, 1]`. The window opens when the current
+  track has `duration - crossfadeMs` left.
+
+  Lavalink has no queue, so the bot drives the transition: it sends the next track inside
+  `filters.pluginFilters.crossfade` before it starts the current one, and plays the next track
+  itself with `position` set to the crossfade length once the window closes, so the overlapping
+  part is not repeated.
+
+  ```json
+  {"guildId": 1234, "durationMs": 210000, "crossfadeMs": 5000, "curve": "sinusoidal",
+   "nextTrack": "<base64 encoded track>"}
+  ```
+
+  `durationMs` is the length of the current track, `crossfadeMs` the length of the overlap
+  (falls back to `plugins.solaceaudio.crossfade.defaultDurationMs`), `curve` is `sinusoidal`
+  (default) or `linear`, and `nextTrack` is the next track encoded the way Lavalink encodes
+  tracks. The next track is decoded by the plugin and played on a hidden player whose PCM is
+  fed into the mix; that player is released when the guild goes away.
+
+  Configuration lives under `plugins.solaceaudio.crossfade` (`enabled`, `defaultDurationMs`,
+  `curve`, `mode`, `preloadAheadMs`). The crossfade stays off by default, is skipped when
+  `plugins.solaceaudio.passthrough` is on (it needs PCM), and is skipped for live streams.
+
 ## [1.0.35] - 2026-12-10
 
 ### Fixed

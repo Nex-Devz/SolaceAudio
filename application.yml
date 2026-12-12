@@ -78,6 +78,16 @@ plugins:
     # when no DSP audio filters (ducking) are active, reducing CPU usage by ~60%
     passthrough: false
 
+    # True-overlap crossfade: the tail of the current track is mixed with the head of the
+    # next one. The bot sends the next track in filters.pluginFilters.crossfade before it
+    # starts the current track, and plays it with position = the crossfade length afterwards.
+    crossfade:
+      enabled: false
+      defaultDurationMs: 5000 # Overlap length in milliseconds
+      curve: sinusoidal # sinusoidal (equal-power) | linear
+      mode: equalPower # equalPower | equalGain
+      preloadAheadMs: 1500 # How early the next track starts decoding
+
     sources:
       amazonmusic: true
       applemusic: true

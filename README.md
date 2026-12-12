@@ -55,6 +55,7 @@
 * **Rolling SAPISIDHASH & Dynamic PoToken Routing**: Computes rolling authorization headers in memory and integrates auto-rotating Proof-of-Origin token pipelines to bypass datacenter IP restrictions.
 * **Zero-Transcode Opus Pass-Through**: Bypasses PCM decoding when audio filters are inactive, allowing raw WebM Opus frames to pass directly to Discord and slashing CPU usage by ~60%.
 * **Real-Time DSP Filters**: In-process 32-bit `FloatPcmAudioFilter` providing seamless gain ducking during voice activity and exponential moving average (EMA) silence trimming.
+* **True-Overlap Crossfade**: Equal-power (`cos`/`sin`) mixing of the current track's tail with the next track's head, driven by a hidden player that decodes the next track ahead of the window.
 * **Synchronized Lyrics Aggregation**: Unified time-stamped LRC and plain text lyrics engine aggregating LRCLIB, Deezer GraphQL, Genius, and Spotify without required API keys.
 
 ---
