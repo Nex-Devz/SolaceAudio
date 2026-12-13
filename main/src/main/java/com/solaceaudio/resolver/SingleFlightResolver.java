@@ -35,6 +35,9 @@ public class SingleFlightResolver<K, V> {
                             future.complete(result);
                         }
                     } finally {
+                        // Retire the entry only after the result is published, so a caller
+                        // arriving in between joins this flight instead of starting a second
+                        // upstream resolution for the same key.
                         inFlight.remove(key, future);
                     }
                 });
@@ -47,8 +50,19 @@ public class SingleFlightResolver<K, V> {
         }
     }
 
+    /**
+     * Counts the requests that have not delivered their result yet. A flight whose future is
+     * already done is retired even if its map entry has not been removed yet, so a caller that
+     * wakes up on completion never sees the finished request counted as active.
+     */
     public int activeRequests() {
-        return inFlight.size();
+        int active = 0;
+        for (CompletableFuture<V> future : inFlight.values()) {
+            if (!future.isDone()) {
+                active++;
+            }
+        }
+        return active;
     }
 
     public void clear() {

@@ -34,6 +34,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `curve`, `mode`, `preloadAheadMs`). The crossfade stays off by default, is skipped when
   `plugins.solaceaudio.passthrough` is on (it needs PCM), and is skipped for live streams.
 
+### Fixed
+
+- **Flaky single-flight resolver test no longer fails the release build**:
+  `SingleFlightResolver.activeRequests()` counted a flight whose result had already been
+  delivered as still active, because the map entry is retired just after the future completes.
+  A waiter that woke up on completion could therefore observe `activeRequests() == 1`. It now
+  counts only the flights that have not delivered their result yet.
+
 ## [1.0.35] - 2026-12-10
 
 ### Fixed

@@ -179,7 +179,7 @@
                 <p class="release-entry__meta">
                   <span>12 Dec 2026</span>
                   <span class="meta-sep" aria-hidden="true"></span>
-                  <span>1 change</span>
+                  <span>2 changes</span>
                 </p>
               </div>
               <div class="release-entry__actions">
@@ -194,6 +194,12 @@
                 <h3><span class="release-group__dot" aria-hidden="true"></span>Added<span class="release-group__count">1</span></h3>
                 <ul>
                   <li><strong>True-overlap crossfade.</strong> The tail of the current track is mixed with the head of the next one using equal-power gains, driven by the bot through <code>filters.pluginFilters.crossfade</code>. The next track is decoded by the plugin and played on a hidden player whose PCM feeds the mix.</li>
+                </ul>
+              </section>
+              <section class="release-group release-group--fixed">
+                <h3><span class="release-group__dot" aria-hidden="true"></span>Fixed<span class="release-group__count">1</span></h3>
+                <ul>
+                  <li><strong>The single-flight resolver no longer reports a finished request as active.</strong> A waiter that woke up on completion could see <code>activeRequests()</code> return 1, which intermittently failed the release build.</li>
                 </ul>
               </section>
             </div>
