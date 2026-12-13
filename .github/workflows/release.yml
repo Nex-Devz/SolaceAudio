@@ -73,6 +73,8 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
+          # A manual run has no tag ref, so fall back to the requested tag name.
+          tag: ${{ inputs.tag || github.ref_name }}
           files: |
             plugin/build/libs/solaceaudio-plugin-*.jar
             plugin/build/libs/solaceaudio-plugin-*.jar.sha256
