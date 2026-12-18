@@ -249,7 +249,7 @@
 
   const fallbackVersion = () => {
     const node = document.querySelector("[data-live-version]");
-    return (node && node.textContent.trim()) || "1.0.38";
+    return (node && node.textContent.trim()) || "1.0.39";
   };
 
   const updateCopyTemplates = (version) => {

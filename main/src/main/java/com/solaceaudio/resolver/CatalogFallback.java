@@ -67,6 +67,8 @@ public final class CatalogFallback implements AudioSourceManager {
                 return;
             }
             for (var source : sources) {
+                if (source instanceof com.solaceaudio.sources.audiomack.AudiomackAudioSourceManager adm)
+                    adm.setFallbackManager(manager);
                 if (source instanceof GaanaAudioSourceManager gaana) gaana.setFallbackManager(manager);
                 if (source instanceof DeezerAudioSourceManager deezer) deezer.setFallbackManager(manager);
             }
@@ -79,6 +81,7 @@ public final class CatalogFallback implements AudioSourceManager {
     }
 
     @Override public AudioItem loadItem(AudioPlayerManager manager, AudioReference ref) {
+        if (ref instanceof AudioMirrorTrack.ProviderReference) return null;
         Request req = route(ref.identifier);
         if (req == null) return null;
         var nativeSource = source(manager, req.service());
@@ -94,7 +97,12 @@ public final class CatalogFallback implements AudioSourceManager {
         boolean noSession = nativeSource instanceof DeezerAudioSourceManager dz &&
                 !dz.getApiHandler().hasPlaybackConfiguration();
         if (!noSession && (original instanceof AudioTrack ||
-                original instanceof AudioPlaylist list && !list.getTracks().isEmpty())) return original;
+                original instanceof AudioPlaylist list && !list.getTracks().isEmpty())) {
+            PlaybackStats.count(req.service() + ".nativeResult");
+            return original;
+        }
+        PlaybackStats.count(req.service() + (noSession ? ".noSession" :
+                failure == null ? ".empty" : ".lookupFailure"));
         if (original instanceof AudioReference next && next.identifier != null) return original;
 
         AudioTrackInfo target = null;
@@ -119,14 +127,21 @@ public final class CatalogFallback implements AudioSourceManager {
     // Do not re-enter playback recovery through a YouTube mirror of this same track.
     private static final ThreadLocal<Boolean> RECOVERING = new ThreadLocal<>();
 
+    static boolean recovering() { return RECOVERING.get() != null; }
+
     public static void recover(AudioPlayerManager manager, AudioTrack failed, LocalAudioTrackExecutor executor,
                                Exception failure, TrackResolutionEngine.Player player) throws Exception {
         TrackResolutionEngine.checkRetry(executor, failure);
-        if (manager == null || RECOVERING.get() != null) throw failure;
+        if (manager == null || recovering() || TrackResolutionEngine.resolving()) throw failure;
+        if (failed.getSourceManager() == null) throw failure;
+        String service = failed.getSourceManager().getSourceName();
+        if (!Set.of("gaana", "deezer", "audiomack").contains(service)) throw failure;
+        PlaybackStats.count(service + ".nativeFailure");
         RECOVERING.set(true);
         try {
-            var replacement = alternate(manager, failed.getSourceManager().getSourceName(), null, failed.getInfo());
-            if (!(replacement instanceof InternalAudioTrack track)) throw failure;
+            var replacement = alternate(manager, service, null, failed.getInfo());
+            if (!(replacement instanceof InternalAudioTrack track) ||
+                    !TrackResolutionEngine.eligible(failed.getInfo(), track, false)) throw failure;
             track.setUserData(failed.getUserData());
             player.play(track);
         } finally {
@@ -152,7 +167,7 @@ public final class CatalogFallback implements AudioSourceManager {
                         matches.add(item);
                 }
                 if (matches.isEmpty()) continue;
-                log.info("Resolved {} request using {}", service, other.getSourceName());
+                PlaybackStats.count(service + ".alternate." + other.getSourceName());
                 if (target != null) return CandidateScorer.selectBest(target, matches);
                 return new BasicAudioPlaylist("Search results from " + other.getSourceName(), matches, null, true);
             } catch (RuntimeException ignored) {

@@ -41,7 +41,9 @@ public class TidalAudioTrack extends AudioMirrorTrack {
                     log.debug("Playing Tidal track [{}] directly from authenticated stream", trackInfo.title);
                     try (var httpInterface = tidalSourceManager.getHttpInterface()) {
                         try (var stream = new PersistentHttpStream(httpInterface, new URI(playbackUrl), Units.CONTENT_LENGTH_UNKNOWN)) {
-                            if (playbackUrl.contains(".flac")) {
+                            byte[] header = stream.readNBytes(4);
+                            stream.seek(0);
+                            if (java.util.Arrays.equals(header, new byte[]{'f', 'L', 'a', 'C'})) {
                                 processDelegate(new FlacAudioTrack(trackInfo, stream), executor);
                             } else {
                                 processDelegate(new MpegAudioTrack(trackInfo, stream), executor);
@@ -50,10 +52,14 @@ public class TidalAudioTrack extends AudioMirrorTrack {
                         }
                     }
                 }
+                com.solaceaudio.resolver.PlaybackStats.count("tidal.noStream");
             } catch (Exception ex) {
                 com.solaceaudio.resolver.TrackResolutionEngine.checkRetry(executor, ex);
-                log.warn("Tidal direct stream playback failed for [{}], falling back to mirror ladder: {}", trackInfo.title, ex.getMessage());
+                com.solaceaudio.resolver.PlaybackStats.count("tidal.nativeFailure");
+                log.debug("Tidal native playback failed ({})", ex.getClass().getSimpleName());
             }
+        } else {
+            com.solaceaudio.resolver.PlaybackStats.count("tidal.noToken");
         }
 
         // Mirror resolution fallback

@@ -127,13 +127,8 @@ public class JioSaavnApiHandler {
 
     private static String extractPermaUrlSlug(String urlOrId) {
         if (!urlOrId.startsWith("http")) return urlOrId;
-        int lastSlash = urlOrId.lastIndexOf('/');
-        if (lastSlash != -1 && lastSlash < urlOrId.length() - 1) {
-            String sub = urlOrId.substring(lastSlash + 1);
-            int q = sub.indexOf('?');
-            return q != -1 ? sub.substring(0, q) : sub;
-        }
-        return urlOrId;
+        String path = URI.create(urlOrId).getPath().replaceFirst("/+$", "");
+        return path.substring(path.lastIndexOf('/') + 1);
     }
 
     public static String decryptMediaUrl(String encryptedUrl) {

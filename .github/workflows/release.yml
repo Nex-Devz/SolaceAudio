@@ -9,7 +9,7 @@ on:
     inputs:
       tag:
         description: 'Tag or version name to publish'
-        required: false
+        required: true
         type: string
 
 permissions:
@@ -39,46 +39,63 @@ jobs:
       - name: Make Gradlew Executable
         run: chmod +x gradlew
 
-      - name: Set Version from Tag / Input
-        run: |
-          if [ -n "${{ inputs.tag }}" ]; then
-            RAW_TAG="${{ inputs.tag }}"
-            echo "VERSION=${RAW_TAG#v}" >> "$GITHUB_ENV"
-          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
-          else
-            echo "VERSION=dev" >> "$GITHUB_ENV"
-            echo "::warning::Not running from a tag; release asset will be named solaceaudio-plugin-dev.jar."
-          fi
-
-      - name: Build Release Plugin
-        run: ./gradlew build
-
-      - name: Verify Release Artifact & Generate Checksums
+      - name: Require a version tag at the checked-out commit
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
-          JAR_PATH=$(ls plugin/build/libs/solaceaudio-plugin-*.jar | head -n 1)
-          JAR_NAME=$(basename "$JAR_PATH")
+          [[ "$RELEASE_TAG" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git fetch --no-tags origin "refs/tags/$RELEASE_TAG"
+          test "$(git rev-parse FETCH_HEAD^{commit})" = "$(git rev-parse HEAD)"
+          echo "VERSION=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
 
-          echo "Found compiled artifact: $JAR_NAME"
-          if [ "$JAR_NAME" != "solaceaudio-plugin-${VERSION}.jar" ]; then
-            echo "::warning::Release jar name ($JAR_NAME) differs from solaceaudio-plugin-${VERSION}.jar"
+      - name: Build and run regression tests
+        run: ./gradlew clean build
+
+      - name: Verify the reviewed plugin and extract release notes
+        run: |
+          set -euo pipefail
+          sha256sum -c SolaceAudio-plugin.jar.sha256
+          unzip -p SolaceAudio-plugin.jar lavalink-plugins/solaceaudio-plugin.properties | tr -d '\r' | grep -Fx "version=$VERSION"
+          if unzip -Z1 SolaceAudio-plugin.jar | grep 'PlaybackGate'; then exit 1; fi
+          awk -v heading="## [$VERSION]" '
+            /^## / { if (found) exit; found = index($0, heading) == 1; next }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          grep -q '[^[:space:]]' release-notes.md
+          mkdir -p release
+          cd release
+          jar="solaceaudio-plugin-$VERSION.jar"
+          cp ../SolaceAudio-plugin.jar "$jar"
+          sha256sum "$jar" > "$jar.sha256"
+          sha256sum -c "$jar.sha256"
+
+      - name: Verify an existing manually published release
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            jar="solaceaudio-plugin-$VERSION.jar"
+            gh release download "$RELEASE_TAG" -D published -p "$jar" -p "$jar.sha256"
+            cmp "release/$jar" "published/$jar"
+            (cd published && sha256sum -c "$jar.sha256")
+            echo "verified=true" >> "$GITHUB_OUTPUT"
           fi
 
-          cd plugin/build/libs
-          sha256sum "$JAR_NAME" > "${JAR_NAME}.sha256"
-          echo "Generated SHA-256 checksum:"
-          cat "${JAR_NAME}.sha256"
-
       - name: Create GitHub Release
+        if: steps.existing.outputs.verified != 'true'
         uses: softprops/action-gh-release@v3
         with:
-          # A manual run has no tag ref, so fall back to the requested tag name.
-          tag: ${{ inputs.tag || github.ref_name }}
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          body_path: release-notes.md
+          overwrite_files: false
+          fail_on_unmatched_files: true
           files: |
-            plugin/build/libs/solaceaudio-plugin-*.jar
-            plugin/build/libs/solaceaudio-plugin-*.jar.sha256
-          generate_release_notes: true
+            release/*.jar
+            release/*.jar.sha256
           draft: false
           prerelease: false
         env:

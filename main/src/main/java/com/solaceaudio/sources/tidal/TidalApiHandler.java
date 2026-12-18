@@ -100,19 +100,38 @@ public class TidalApiHandler {
             String url = API_BASE + "/tracks/" + URLEncoder.encode(trackId, StandardCharsets.UTF_8)
                     + "/playbackinfopostpaywall?audioquality=LOSSLESS&playbackmode=STREAM&assetpresentation=FULL";
             JsonNode root = executeGet(url);
-            if (root != null && root.hasNonNull("manifest")) {
-                String manifest = root.get("manifest").asText();
-                if (manifest.startsWith("http")) {
-                    return manifest;
-                }
-            }
-            if (root != null && root.hasNonNull("urls") && root.get("urls").isArray() && !root.get("urls").isEmpty()) {
-                return root.get("urls").get(0).asText();
-            }
+            return streamUrl(root);
         } catch (Exception ex) {
-            log.warn("Failed to get Tidal playback URL for track [{}]: {}", trackId, ex.getMessage());
+            log.debug("Tidal playback lookup failed ({})", ex.getClass().getSimpleName());
+            return null;
         }
-        return null;
+    }
+
+    static String streamUrl(JsonNode root) {
+        if (root == null) return null;
+        try {
+            String manifest = root.path("manifest").asText("");
+            if (manifest.length() > 65536 || !clear(root)) return null;
+            String url;
+            if (manifest.startsWith("https://")) {
+                url = manifest;
+            } else {
+                JsonNode data = manifest.isEmpty() ? root :
+                        mapper.readTree(java.util.Base64.getDecoder().decode(manifest));
+                if (data == null || !clear(data)) return null;
+                url = data.path("urls").path(0).asText("");
+            }
+            var uri = java.net.URI.create(url);
+            return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null &&
+                    uri.getUserInfo() == null ? url : null;
+        } catch (IOException | IllegalArgumentException unsupported) {
+            return null;
+        }
+    }
+
+    private static boolean clear(JsonNode data) {
+        return "NONE".equalsIgnoreCase(data.path("encryptionType").asText("NONE"))
+                && !data.hasNonNull("keyId") && !data.hasNonNull("keySecurityToken");
     }
 
     private JsonNode executeGet(String url) throws IOException {

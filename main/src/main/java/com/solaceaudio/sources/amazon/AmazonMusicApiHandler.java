@@ -290,19 +290,44 @@ public class AmazonMusicApiHandler {
     }
 
     public JsonNode getSong(String id) throws IOException {
-        // Try proxy first if available
+        if (id == null || !id.matches("[A-Za-z0-9]{10}")) return null;
         if (!baseUrl.isBlank() && !baseUrl.equals(DEFAULT_VERCEL_PROXY)) {
             try {
                 JsonNode res = fetchJson("/api/songs/" + enc(id));
-                if (res != null) return res;
-            } catch (Exception ignored) {}
+                if (res != null && id.equalsIgnoreCase(res.path("id").asText())) return res;
+            } catch (IOException failure) {
+                if (Thread.currentThread().isInterrupted()) throw failure;
+            }
         }
-        // Direct search by ASIN id
-        JsonNode direct = searchDirectMesk(id, 1);
-        if (direct != null && direct.isArray() && !direct.isEmpty()) {
-            return direct.get(0);
+        // ASINs are not text queries. Inspect only public metadata, never the widget preview.
+        try {
+            var doc = org.jsoup.Jsoup.connect("https://music.amazon.com/embed/" + id)
+                    .timeout(4000).maxBodySize(256 * 1024).get();
+            JsonNode metadata = embeddedTrack(id, doc);
+            if (metadata != null) return metadata;
+        } catch (IOException failure) {
+            if (Thread.currentThread().isInterrupted()) throw failure;
         }
-        return fetchJson("/api/songs/" + enc(id));
+        JsonNode results = searchDirectMesk(id, 10);
+        if (results != null && results.isArray()) {
+            for (JsonNode item : results)
+                if (id.equalsIgnoreCase(item.path("id").asText())) return item;
+        }
+        return null;
+    }
+
+    static JsonNode embeddedTrack(String id, org.jsoup.nodes.Document doc) {
+        var asin = doc.selectFirst("input#ASIN");
+        var tracks = doc.select("input.trackAsin");
+        if (asin == null || !id.equalsIgnoreCase(asin.val()) || tracks.size() != 1 ||
+                !id.equalsIgnoreCase(tracks.first().val())) return null;
+        var title = doc.selectFirst("a[aria-label^='song,']");
+        var artist = doc.selectFirst("a[aria-label^='artist,']");
+        if (title == null || artist == null || title.text().isBlank() || artist.text().isBlank()) return null;
+        var song = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+        song.put("id", id).put("title", title.text()).put("url", "https://music.amazon.com/tracks/" + id);
+        song.putObject("artist").put("name", artist.text());
+        return song;
     }
 
     public JsonNode getAlbum(String id) throws IOException {

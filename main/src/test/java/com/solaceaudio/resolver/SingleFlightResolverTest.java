@@ -18,33 +18,29 @@ public class SingleFlightResolverTest {
 
         int threadCount = 20;
         ExecutorService executor = Executors.newFixedThreadPool(threadCount);
-        CountDownLatch startLatch = new CountDownLatch(1);
+        var subscribed = new CountDownLatch(threadCount);
+        var upstream = new CompletableFuture<String>();
         List<Future<String>> futures = new ArrayList<>();
-
-        for (int i = 0; i < threadCount; i++) {
-            futures.add(executor.submit(() -> {
-                startLatch.await();
-                return resolver.execute("test-key", () -> CompletableFuture.supplyAsync(() -> {
-                    try {
-                        Thread.sleep(50);
-                    } catch (InterruptedException ignored) {}
-                    executions.incrementAndGet();
-                    return "resolved-value";
-                })).join();
-            }));
+        try {
+            for (int i = 0; i < threadCount; i++) {
+                futures.add(executor.submit(() -> {
+                    var subscription = resolver.execute("test-key", () -> {
+                        executions.incrementAndGet();
+                        return upstream;
+                    });
+                    subscribed.countDown();
+                    return subscription.join();
+                }));
+            }
+            assertTrue(subscribed.await(5, TimeUnit.SECONDS));
+            upstream.complete("resolved-value");
+            for (var future : futures) assertEquals("resolved-value", future.get(5, TimeUnit.SECONDS));
+            assertEquals(1, executions.get());
+            assertEquals(0, resolver.activeRequests());
+        } finally {
+            upstream.cancel(true);
+            executor.shutdownNow();
         }
-
-        startLatch.countDown();
-
-        for (Future<String> future : futures) {
-            assertEquals("resolved-value", future.get(5, TimeUnit.SECONDS));
-        }
-
-        // Supplier must execute exactly once for all 20 concurrent requests
-        assertEquals(1, executions.get());
-        assertEquals(0, resolver.activeRequests());
-
-        executor.shutdown();
     }
 
     @Test

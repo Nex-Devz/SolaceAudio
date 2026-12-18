@@ -107,11 +107,26 @@ public class TrackResolutionEngine implements TrackResolutionHandler {
 
     public AudioItem resolve(AudioTrack track, Function<String, CompletableFuture<AudioItem>> load,
                              Player player, boolean fromYoutube, LocalAudioTrackExecutor executor) throws Exception {
+        // The outer resolver owns all alternatives and their single lookup deadline.
+        if (resolving() || CatalogFallback.recovering()) return AudioReference.NO_TRACK;
+        RESOLVING.set(true);
+        try {
+            return resolveOnce(track, load, player, fromYoutube, executor);
+        } finally {
+            RESOLVING.remove();
+        }
+    }
+
+    private static final ThreadLocal<Boolean> RESOLVING = new ThreadLocal<>();
+    static boolean resolving() { return RESOLVING.get() != null; }
+
+    private AudioItem resolveOnce(AudioTrack track, Function<String, CompletableFuture<AudioItem>> load,
+                                   Player player, boolean fromYoutube, LocalAudioTrackExecutor executor) throws Exception {
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(BUDGET_MS);
         var keys = new LinkedHashSet<String>();
         for (String template : providers) {
             if (template == null || template.isBlank()) continue;
-            String key = render(template, track.getInfo());
+            String key = render(template.trim(), track.getInfo());
             if (key == null) continue;
             String prefix = key.split(":", 2)[0];
             if (INDIRECT.contains(prefix)
@@ -127,6 +142,7 @@ public class TrackResolutionEngine implements TrackResolutionHandler {
             while (true) {
                 long now = System.nanoTime();
                 while (!todo.isEmpty() && active.size() < 2 && now < deadline) {
+                    if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
                     String key = todo.removeFirst();
                     String prefix = key.split(":", 2)[0];
                     if (cooldown.getOrDefault(prefix, now) > now) continue;
@@ -137,6 +153,7 @@ public class TrackResolutionEngine implements TrackResolutionHandler {
                         last = e;
                     }
                 }
+                now = System.nanoTime();
                 long wake = deadline;
                 for (var it = active.iterator(); it.hasNext();) {
                     Pending pending = it.next();
@@ -148,6 +165,7 @@ public class TrackResolutionEngine implements TrackResolutionHandler {
                     it.remove();
                     if (!future.isDone()) {
                         future.cancel(true);
+                        PlaybackStats.count("providerTimeout");
                         cooldown.put(pending.prefix(), now + TimeUnit.SECONDS.toNanos(10));
                         continue;
                     }
@@ -174,6 +192,7 @@ public class TrackResolutionEngine implements TrackResolutionHandler {
                     }
                     active.clear();
                     try {
+                        PlaybackStats.count("mirrorAttempt");
                         player.play(clone);
                         return clone;
                     } catch (InterruptedException e) {

@@ -108,7 +108,7 @@ public class AudiomackApiHandler {
                 return target.get("stream_url").asText();
             }
         } catch (Exception ex) {
-            log.warn("Failed to retrieve Audiomack playback URL for id [{}]: {}", trackId, ex.getMessage());
+            log.debug("Audiomack stream unavailable ({})", ex.getClass().getSimpleName());
         }
         return null;
     }
@@ -125,7 +125,8 @@ public class AudiomackApiHandler {
                 String body = EntityUtils.toString(response.getEntity(), StandardCharsets.UTF_8);
                 return mapper.readTree(body);
             } else {
-                log.warn("Audiomack API request failed [{}]: HTTP {}", baseUrl, code);
+                if (code == 403) com.solaceaudio.resolver.PlaybackStats.count("audiomack.http403");
+                log.debug("Audiomack API request failed with HTTP {}", code);
                 return null;
             }
         }

@@ -28,10 +28,11 @@ public class HealthController {
         Map<String, Object> health = new LinkedHashMap<>();
         health.put("status", "UP");
         health.put("plugin", "SolaceAudio");
-        health.put("version", "1.0.38");
+        health.put("version", "1.0.39");
         if (plugin.getYouTubeSource() != null) {
             health.put("youtubeSearch", plugin.getYouTubeSource().searchStats());
         }
+        health.put("playback", com.solaceaudio.resolver.PlaybackStats.snapshot());
         health.put("timestamp", System.currentTimeMillis());
 
         long uptime = ManagementFactory.getRuntimeMXBean().getUptime();

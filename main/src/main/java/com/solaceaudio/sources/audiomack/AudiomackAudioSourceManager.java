@@ -34,6 +34,10 @@ public class AudiomackAudioSourceManager implements AudioSourceManager {
 
     private final AudiomackApiHandler api;
     private final HttpInterfaceManager httpInterfaceManager;
+    private volatile AudioPlayerManager fallback;
+    public void setFallbackManager(AudioPlayerManager manager) { fallback = manager; }
+    AudioPlayerManager fallbackManager() { return fallback; }
+
     private int playlistLoadLimit = 50;
 
     public AudiomackAudioSourceManager() {

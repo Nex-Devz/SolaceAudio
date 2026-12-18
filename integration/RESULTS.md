@@ -1,31 +1,75 @@
-# SolaceAudio 1.0.38 playback results
+# SolaceAudio 1.0.39 playback results
 
-The 18 December 2026 release candidate completed all 19 cases on Lavalink 4.3.0 with Java 17. All ended with FINISHED and no playback exception. The live-enabled Gradle suite passed 133 tests with no skips. The test copy included one extra test runner class. All other JAR entries matched the release file.
+SHA-256 39132ff94c1e2eafd7204a1561f84e7c09a7114d9f23f06b935fcccd3715ee23.
 
-Release JAR SHA-256 `0f019f61b49d344a319bb901043982f0a65130a50f1c1d10591a0a1b6753f146`
+Java 21.0.13.1 on Windows. Each test node used a copy of the same JAR plus only the disposable PlaybackGate class. The unmodified plugin also started separately on both servers using the supplied configuration with loopback, test ports and a temporary password. No production credentials or Discord voice connection were used.
 
-| Request | Reference | Returned source | Expected ms | Decoded ms | Last frame ms | Active frames |
-|---|---|---|---:|---:|---:|---:|
-| dzsearch | Coldplay · Yellow | youtube | 267000 | 266740 | 266720 | 13276 |
-| gnsearch | Coldplay · Yellow | youtube | 267000 | 266740 | 266720 | 13276 |
-| qbsearch | Coldplay · Yellow | youtube | 267000 | 266740 | 266720 | 13276 |
-| tdsearch | Coldplay · Yellow | youtube | 267000 | 266740 | 266720 | 13276 |
-| scsearch | Coldplay · Yellow | youtube | 267000 | 266740 | 266720 | 13276 |
-| ytsearch | Coldplay · Yellow | youtube | 269000 | 268480 | 268460 | 13273 |
-| ytmsearch | Coldplay · Yellow | youtube | 267000 | 266740 | 266720 | 13276 |
-| jssearch | Coldplay · Yellow | jiosaavn | 266000 | 266760 | 266740 | 13277 |
-| admsearch | Coldplay · Yellow | audiomack | 267000 | 266800 | 266780 | 13276 |
-| spsearch | Coldplay · Yellow | spotify | 266773 | 266300 | 266280 | 13275 |
-| amsearch | Coldplay · Yellow | applemusic | 269208 | 268480 | 268460 | 13273 |
-| pdsearch | Coldplay · Yellow | pandora | 267000 | 268480 | 268460 | 13273 |
-| azsearch | Coldplay · Yellow | amazonmusic | 266000 | 266760 | 266740 | 13277 |
-| shsearch | Coldplay · Yellow | shazam | 269208 | 268480 | 268460 | 13273 |
-| Deezer-link | Daft Punk · Harder, Better, Faster, Stronger | youtube | 227000 | 226380 | 226360 | 11128 |
-| Tidal-link | Beyoncé · Pray You Catch Me | youtube | 196000 | 195940 | 195920 | 9617 |
-| SoundCloud-link | EDEN · sex | youtube | 219000 | 218760 | 218740 | 10844 |
-| Gaana-link | Mithoon · Tum Hi Ho | youtube | 263000 | 262320 | 262300 | 13014 |
-| Qobuz-alt | Adele · Hello | youtube | 296000 | 295460 | 295440 | 14529 |
+## Full decoding
 
-The source column identifies the returned track, which can itself use a delegate. All five affected catalog routes used YouTube Music alternatives. The first fourteen rows test the same song via different requests. The last five use different songs. Amazon supplied no duration, so that row uses the independent 266000 ms reference. Active frames contain samples above the silence threshold.
+Each node ran four players concurrently. Each search or link was matched by metadata, encoded, decoded and played to completion. The runner consumed 48 kHz stereo 16-bit PCM as fast as the player provided frames. It checked signal in more than half the frames, total audio duration, final timestamp and FINISHED without exceptions. The timing tolerance is 2.5 seconds. No song audio was saved. Speech was checked separately for signal and a clean finish.
 
-The Qobuz direct URL from the earlier investigation returned no metadata and remains unresolved. The 19 passing checks cover searches and the specific links in the fixtures, not every possible link, native catalog access, lossless quality or a Discord voice connection.
+| Lavalink | Songs | Speech | Search or link load, ms | Request to first PCM, ms |
+|---|---:|---:|---:|---:|
+| 4.2.2 | 54/54 | 1/1 | 554 / 2240 / 3079 | 1667 / 4310 / 6009 |
+| 4.3.0 | 54/54 | 1/1 | 535 / 2127 / 3794 | 1743 / 4341 / 5855 |
+
+Latency columns show median / 95th percentile / maximum. This is a local decoding test with several active players. It does not measure Discord delivery or audible quality on a customer device.
+
+## Audio sources by request
+
+Each row shows the observed audio provider and count. An alternate provider supplied a mirror. A catalog name alone does not establish native playback.
+
+| Request | 4.2.2 | 4.3.0 |
+|---|---|---|
+| dzsearch | YouTube × 3 | YouTube × 3 |
+| gnsearch | YouTube × 3 | YouTube × 3 |
+| qbsearch | YouTube × 3 | YouTube × 3 |
+| tdsearch | YouTube × 3 | YouTube × 3 |
+| scsearch | YouTube × 3 | YouTube × 3 |
+| ytsearch | YouTube × 3 | YouTube × 3 |
+| ytmsearch | YouTube × 3 | YouTube × 3 |
+| jssearch | JioSaavn × 3 | JioSaavn × 3 |
+| admsearch | Audiomack × 1, YouTube × 2 | Audiomack × 1, YouTube × 2 |
+| spsearch | YouTube × 1, JioSaavn × 2 | YouTube × 1, JioSaavn × 2 |
+| amsearch | YouTube × 1, JioSaavn × 2 | YouTube × 1, JioSaavn × 2 |
+| pdsearch | YouTube × 1, JioSaavn × 2 | YouTube × 1, JioSaavn × 2 |
+| azsearch | JioSaavn × 3 | JioSaavn × 3 |
+| shsearch | YouTube × 3 | YouTube × 3 |
+| Deezer | YouTube × 1 | YouTube × 1 |
+| Tidal | YouTube × 1 | YouTube × 1 |
+| SoundCloud | YouTube × 1 | YouTube × 1 |
+| Gaana | YouTube × 1 | YouTube × 1 |
+| Qobuz | YouTube × 1 | YouTube × 1 |
+| YouTube | YouTube × 1 | YouTube × 1 |
+| Spotify | YouTube × 1 | YouTube × 1 |
+| Apple | YouTube × 1 | YouTube × 1 |
+| JioSaavn | JioSaavn × 1 | JioSaavn × 1 |
+| Audiomack | Audiomack × 1 | Audiomack × 1 |
+| Amazon | JioSaavn × 1 | JioSaavn × 1 |
+| Pandora | YouTube × 1 | YouTube × 1 |
+| TTS | Flowery × 1 | Flowery × 1 |
+
+The three keyword fixtures are Coldplay’s Yellow, Billie Eilish’s bad guy and The Weeknd’s Blinding Lights. Metadata matching can include lyric uploads. The test does not fingerprint recordings. Qobuz was exercised through searches including Adele’s Hello. The previously unavailable direct Qobuz URL is outside the pass count. Native account-restricted audio and disabled or unrelated third-party sources are unverified.
+
+### Catalog duration discrepancies
+
+- 4.2.2 jssearch-lights reported 204000 ms. The media container reported 200069 ms and 200060 ms decoded. Both the reference fixture and media duration agreed with decoded duration and last frame within tolerance.
+- 4.3.0 jssearch-lights reported 204000 ms. The media container reported 200069 ms and 200060 ms decoded. Both the reference fixture and media duration agreed with decoded duration and last frame within tolerance.
+
+## YouTube REST checks
+
+| Lavalink | 50 simultaneous requests | Shared cold lookups | 10 distinct cold, ms | 10 repeat, ms |
+|---|---:|---:|---:|---:|
+| 4.2.2 | 1301 / 1361 / 1369 | 1 | 556 / 754 / 754 | 10 / 36 / 36 |
+| 4.3.0 | 922 / 1051 / 1072 | 1 | 615 / 697 / 697 | 9 / 90 / 90 |
+
+All 140 requests returned search results. Times are median / 95th percentile / maximum in milliseconds. Separate WebSocket player checks recorded one first-frame sample and STOPPED on each version with no short-end flags.
+
+## Earlier failures and changes
+
+- Both nodes initially rejected two Audiomack streams with HTTP 403. The new build recovered through matched recordings before any frames were delivered.
+- JioSaavn returned a song envelope that produced unknown metadata. The parser now reads the song. A different JioSaavn song had conflicting catalog timing as detailed above.
+- Amazon returned an unrelated search result for a direct track ID. The corrected lookup checks the exact ASIN. Flowery timed out and now has a separate synthesis timeout.
+- An overlap test depended on a fixed sleep. It now waits for every subscriber before completing the upstream request. The full Gradle suite passed 141 tests with zero skipped. The release workflow passed actionlint.
+
+The CSV contains the exact decoder chain and timing for each row. The packaged JAR contains no playback test component.

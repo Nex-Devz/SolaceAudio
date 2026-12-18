@@ -97,7 +97,7 @@ public class QobuzApiHandler {
                 return root.get("url").asText();
             }
         } catch (Exception ex) {
-            log.warn("Failed to get Qobuz file URL for track [{}]: {}", trackId, ex.getMessage());
+            log.debug("Qobuz stream lookup failed ({})", ex.getClass().getSimpleName());
         }
         return null;
     }

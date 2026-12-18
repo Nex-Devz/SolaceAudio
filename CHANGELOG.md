@@ -4,6 +4,29 @@ All notable changes to SolaceAudio are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.39] - 2026-12-18
+
+### Search and playback
+
+- Share simultaneous YouTube and mirror lookups while isolating cancellation. Interrupting one player preserves other subscribers. Abandon work when the last subscriber leaves.
+- Keep internal provider lookups out of the public catalog fallback. Prevent nested mirror chains and retain the pre-audio retry guard.
+- Recover Audiomack stream failures through a matching full recording when catalog fallback is enabled. Reject previews and unmatched recordings.
+- Require an exact Amazon track ID and read public embed metadata when resolving a direct link.
+- Parse JioSaavn song-link responses and stop assigning a fabricated three-minute duration to unknown tracks. Give Flowery speech synthesis a separate read timeout.
+- Accept clear HTTPS Tidal JSON manifests, detect FLAC by its header and select the Qobuz decoder by requested format. Account access and regional availability still apply.
+
+### Diagnostics and verification
+
+- Expose search percentiles, cancellation and join counts, estimated first-frame latency, end reasons, possible short finishes and catalog outcomes through the health endpoint.
+- Extend the disposable playback runner with decoder chains, timing, three searches per music route, direct links and a separate speech check.
+- Require a matching tag and reviewed JAR checksum for release. Use the matching changelog section and keep existing assets intact.
+
+### Playback verification
+
+- All 141 Gradle tests passed. On Java 21, Lavalink 4.2.2 and 4.3.0 each completed 54 full-song checks and one speech check. Both 50-request YouTube bursts completed with a single cold lookup per node.
+- Deezer, Gaana, Qobuz, Tidal and SoundCloud used matched YouTube audio. Native playback on those services and Discord voice delivery remain unverified. The unavailable Qobuz direct link is outside the pass count.
+- The attached JAR is the tested build. See RESULTS.md for the source breakdown and playback.csv for individual checks.
+
 ## [1.0.38] - 2026-12-18
 
 ### Catalog recovery

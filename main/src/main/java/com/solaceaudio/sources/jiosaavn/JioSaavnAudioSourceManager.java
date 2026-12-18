@@ -129,13 +129,14 @@ public class JioSaavnAudioSourceManager implements AudioSourceManager {
         JsonNode json = api.getSongDetails(url);
         if (json == null) return AudioReference.NO_TRACK;
 
-        JsonNode data = json.has("data") ? json.get("data") : json;
-        if (data.isArray() && data.size() > 0) {
-            data = data.get(0);
-        }
-
-        AudioTrack track = parseTrack(data);
+        AudioTrack track = parseTrack(songData(json));
         return track != null ? track : AudioReference.NO_TRACK;
+    }
+
+    static JsonNode songData(JsonNode response) {
+        JsonNode data = response.has("data") ? response.get("data") : response;
+        if (data.has("songs")) data = data.get("songs");
+        return data.isArray() ? data.path(0) : data;
     }
 
     private AudioItem loadAlbum(String url) throws IOException {
@@ -221,6 +222,7 @@ public class JioSaavnAudioSourceManager implements AudioSourceManager {
         if (node == null || node.isNull()) return null;
 
         String id = node.path("id").asText(node.path("identifier").asText(""));
+        if (id.isBlank()) return null;
         String title = cleanString(node.path("song").asText(node.path("title").asText(node.path("name").asText("Unknown Track"))));
         
         JsonNode moreInfo = node.path("more_info");
@@ -240,7 +242,7 @@ public class JioSaavnAudioSourceManager implements AudioSourceManager {
 
         long duration = moreInfo.path("duration").asLong(
                 node.path("duration").asLong(node.path("length").asLong(0))) * 1000L;
-        if (duration <= 0) duration = 180000L;
+        if (duration < 0) duration = 0;
 
         String url = node.path("perma_url").asText(node.path("url").asText(node.path("uri").asText("")));
         String album = cleanString(moreInfo.path("album").asText(

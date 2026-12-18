@@ -1,71 +1,67 @@
 package com.solaceaudio.resolver;
 
+import java.util.HashMap;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
+/** Only in-flight work is shared. Each caller owns a cancellable subscription. */
 public class SingleFlightResolver<K, V> {
+    private static final class Entry<V> {
+        final CompletableFuture<V> result = new CompletableFuture<>();
+        int users;
+    }
+    private final HashMap<K, Entry<V>> running = new HashMap<>();
 
-    private final ConcurrentHashMap<K, CompletableFuture<V>> inFlight = new ConcurrentHashMap<>();
+    private boolean closed;
+    public synchronized int activeRequests() {
+        return (int) running.values().stream().filter(e -> !e.result.isDone()).count();
+    }
 
-    public CompletableFuture<V> execute(K key, Supplier<CompletableFuture<V>> supplier) {
-        if (key == null) {
-            return supplier.get();
+    public synchronized void clear() { running.clear(); }
+
+    public void close() {
+        java.util.List<Entry<V>> entries;
+        synchronized (this) {
+            closed = true;
+            entries = java.util.List.copyOf(running.values());
+            running.clear();
         }
+        entries.forEach(e -> e.result.cancel(true));
+    }
 
-        while (true) {
-            CompletableFuture<V> existing = inFlight.get(key);
-            if (existing != null) {
-                return existing;
+    public CompletableFuture<V> execute(K key, Supplier<CompletableFuture<V>> start) {
+        if (key == null) return start.get();
+        Entry<V> entry;
+        boolean first;
+        synchronized (this) {
+            if (closed) return CompletableFuture.failedFuture(new java.util.concurrent.CancellationException());
+            entry = running.compute(key, (k, old) -> old == null || old.result.isDone() ? new Entry<>() : old);
+            first = entry.users++ == 0;
+        }
+        var subscriber = entry.result.thenApply(value -> value);
+        subscriber.whenComplete((value, error) -> {
+            boolean last;
+            synchronized (this) {
+                last = --entry.users == 0;
+                if (last) running.remove(key, entry);
             }
-
-            CompletableFuture<V> future = new CompletableFuture<>();
-            CompletableFuture<V> previous = inFlight.putIfAbsent(key, future);
-            if (previous != null) {
-                return previous;
-            }
-
+            if (last) entry.result.cancel(true);
+        });
+        if (first) {
             try {
-                CompletableFuture<V> supplierFuture = supplier.get();
-                supplierFuture.whenComplete((result, throwable) -> {
-                    try {
-                        if (throwable != null) {
-                            future.completeExceptionally(throwable);
-                        } else {
-                            future.complete(result);
-                        }
-                    } finally {
-                        // Retire the entry only after the result is published, so a caller
-                        // arriving in between joins this flight instead of starting a second
-                        // upstream resolution for the same key.
-                        inFlight.remove(key, future);
-                    }
+                var upstream = start.get();
+                entry.result.whenComplete((v, error) -> {
+                    if (entry.result.isCancelled()) upstream.cancel(true);
                 });
-            } catch (Throwable t) {
-                inFlight.remove(key, future);
-                future.completeExceptionally(t);
-            }
-
-            return future;
-        }
-    }
-
-    /**
-     * Counts the requests that have not delivered their result yet. A flight whose future is
-     * already done is retired even if its map entry has not been removed yet, so a caller that
-     * wakes up on completion never sees the finished request counted as active.
-     */
-    public int activeRequests() {
-        int active = 0;
-        for (CompletableFuture<V> future : inFlight.values()) {
-            if (!future.isDone()) {
-                active++;
+                upstream.whenComplete((v, error) -> {
+                    if (error == null) entry.result.complete(v);
+                    else entry.result.completeExceptionally(error);
+                });
+            } catch (Throwable failure) {
+                entry.result.completeExceptionally(failure);
+                if (failure instanceof Error fatal) throw fatal;
             }
         }
-        return active;
-    }
-
-    public void clear() {
-        inFlight.clear();
+        return subscriber;
     }
 }

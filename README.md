@@ -110,7 +110,9 @@ SolaceAudio is engineered from the ground up to solve upstream rate-limiting, IP
 
 ## Source Matrix
 
-**Catalog fallback in 1.0.38.** When enabled, a failed or empty Deezer, Gaana, Qobuz, Tidal or SoundCloud keyword search can return matching YouTube Music or JioSaavn results. Returned tracks identify the actual source. A direct track link requires usable metadata and a matching recording and duration. Unavailable pages, albums and playlists are never guessed from their URL. Set `plugins.solaceaudio.catalogFallback: false` to disable this extra routing. Each provider must be enabled on the node.
+**Playback diagnostics in 1.0.39.** The health response includes a rolling window of up to 512 samples. YouTube search percentiles exclude cache hits. First-frame times start at the player start event and sample buffer readiness every 50 ms. They exclude bot lookup time and Discord transport. A possible short finish is a diagnostic hint. A seek or a clip can affect position. The plugin does not restart a song after audio has been delivered.
+
+**Catalog fallback.** Audiomack can recover a failed stream before audio starts. When enabled, a failed or empty Deezer, Gaana, Qobuz, Tidal or SoundCloud keyword search can return matching YouTube Music or JioSaavn results. Returned tracks identify the actual source. A direct track link requires usable metadata and a matching recording and duration. Unavailable pages, albums and playlists are never guessed from their URL. Set `plugins.solaceaudio.catalogFallback: false` to disable this extra routing. Each provider must be enabled on the node.
 
 The [full playback checks](integration/README.md) measure decoded audio. A successful mirror does not establish native catalog availability or lossless quality.
 
@@ -149,7 +151,7 @@ Add the plugin dependency to your `application.yml`:
 lavalink:
   defaultPluginSnapshotRepository: "https://maven.lavalink.dev/snapshots"
   plugins:
-    - dependency: "com.github.Nex-Devz.SolaceAudio:solaceaudio-plugin:1.0.38"
+    - dependency: "com.github.Nex-Devz.SolaceAudio:solaceaudio-plugin:1.0.39"
       repository: "https://jitpack.io"
     # Official YouTube source. SolaceAudio detects it and layers oEmbed metadata repair,
     # mirror fallback and disk caching on top of it.
@@ -177,7 +179,7 @@ repositories {
 }
 
 dependencies {
-    implementation("com.github.Nex-Devz.SolaceAudio:solaceaudio-main:1.0.38")
+    implementation("com.github.Nex-Devz.SolaceAudio:solaceaudio-main:1.0.39")
 }
 ```
 
@@ -194,7 +196,7 @@ dependencies {
   <dependency>
     <groupId>com.github.Nex-Devz.SolaceAudio</groupId>
     <artifactId>solaceaudio-main</artifactId>
-    <version>1.0.38</version>
+    <version>1.0.39</version>
   </dependency>
 </dependencies>
 ```
@@ -392,7 +394,7 @@ Response:
 {
   "status": "UP",
   "plugin": "SolaceAudio",
-  "version": "1.0.38",
+  "version": "1.0.39",
   "uptimeMs": 348210,
   "jvm": {
     "usedMb": 184,
@@ -490,7 +492,7 @@ Datacenter IP ranges are heavily monitored by YouTube. To resolve this:
 <details>
 <summary><b>Lavalink logs warn: "Release jar is named dev"</b></summary>
 <br/>
-When building locally without a Git tag, Gradle defaults the artifact version to <code>dev</code>. In production releases or CI, setting the environment variable <code>VERSION=1.0.38</code> produces <code>solaceaudio-plugin-1.0.38.jar</code>.
+When building locally without a Git tag, Gradle defaults the artifact version to <code>dev</code>. In production releases or CI, setting the environment variable <code>VERSION=1.0.39</code> produces <code>solaceaudio-plugin-1.0.39.jar</code>.
 </details>
 
 <details>

@@ -39,7 +39,8 @@ public class QobuzAudioTrack extends AudioMirrorTrack {
             try {
                 // Format 6 = FLAC 16-bit 44.1kHz, Format 5 = MP3 320kbps
                 String playbackUrl = qobuzSourceManager.getApi().getPlaybackUrl(trackInfo.identifier, 6);
-                if (playbackUrl == null || playbackUrl.isBlank()) {
+                boolean mp3 = playbackUrl == null || playbackUrl.isBlank();
+                if (mp3) {
                     playbackUrl = qobuzSourceManager.getApi().getPlaybackUrl(trackInfo.identifier, 5);
                 }
 
@@ -47,7 +48,7 @@ public class QobuzAudioTrack extends AudioMirrorTrack {
                     log.debug("Playing Qobuz track [{}] directly from authenticated CDN stream", trackInfo.title);
                     try (var httpInterface = qobuzSourceManager.getHttpInterface()) {
                         try (var stream = new PersistentHttpStream(httpInterface, new URI(playbackUrl), Units.CONTENT_LENGTH_UNKNOWN)) {
-                            if (playbackUrl.contains(".mp3")) {
+                            if (mp3) {
                                 processDelegate(new Mp3AudioTrack(trackInfo, stream), executor);
                             } else {
                                 processDelegate(new FlacAudioTrack(trackInfo, stream), executor);
@@ -56,10 +57,14 @@ public class QobuzAudioTrack extends AudioMirrorTrack {
                         }
                     }
                 }
+                com.solaceaudio.resolver.PlaybackStats.count("qobuz.noStream");
             } catch (Exception ex) {
                 com.solaceaudio.resolver.TrackResolutionEngine.checkRetry(executor, ex);
-                log.warn("Qobuz direct stream playback failed for [{}], falling back to mirror ladder: {}", trackInfo.title, ex.getMessage());
+                com.solaceaudio.resolver.PlaybackStats.count("qobuz.nativeFailure");
+                log.debug("Qobuz native playback failed ({})", ex.getClass().getSimpleName());
             }
+        } else {
+            com.solaceaudio.resolver.PlaybackStats.count("qobuz.noToken");
         }
 
         // Mirror resolution fallback

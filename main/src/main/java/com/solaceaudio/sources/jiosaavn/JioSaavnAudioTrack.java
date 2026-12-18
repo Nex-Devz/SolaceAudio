@@ -80,17 +80,7 @@ public class JioSaavnAudioTrack extends DelegatedAudioTrack {
             JsonNode json = sourceManager.getApi().getSongDetails(trackInfo.identifier);
             if (json == null) return null;
 
-            JsonNode data = json;
-            if (data.has("songs") && data.get("songs").isArray() && data.get("songs").size() > 0) {
-                data = data.get("songs").get(0);
-            } else if (data.has("data")) {
-                data = data.get("data");
-                if (data.isArray() && data.size() > 0) {
-                    data = data.get(0);
-                }
-            } else if (data.isArray() && data.size() > 0) {
-                data = data.get(0);
-            }
+            JsonNode data = JioSaavnAudioSourceManager.songData(json);
 
             String configuredQuality = sourceManager.getQuality();
             if (configuredQuality == null || configuredQuality.isBlank()) {

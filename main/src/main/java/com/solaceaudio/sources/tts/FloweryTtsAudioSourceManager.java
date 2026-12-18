@@ -42,6 +42,9 @@ public class FloweryTtsAudioSourceManager implements AudioSourceManager {
         this.voice = (voice != null && !voice.isBlank()) ? voice : "en-US-Standard-A";
         this.speed = (speed > 0.0f) ? speed : 1.0f;
         this.httpInterfaceManager = HttpClientTools.createDefaultThreadLocalManager();
+        // Speech synthesis can take longer than an ordinary media segment request.
+        httpInterfaceManager.configureRequests(config -> org.apache.http.client.config.RequestConfig.copy(config)
+                .setConnectTimeout(5000).setSocketTimeout(15000).build());
     }
 
     public FloweryTtsAudioSourceManager() {

@@ -113,8 +113,19 @@ public abstract class AudioMirrorTrack extends SolaceAudioTrack {
 
     public static CompletableFuture<AudioItem> load(com.sedmelluq.discord.lavaplayer.player.AudioPlayerManager manager,
                                                     String identifier) {
+        return LOOKUPS.execute(new Key(manager, identifier), () -> loadDirect(manager, identifier));
+    }
+
+    private record Key(com.sedmelluq.discord.lavaplayer.player.AudioPlayerManager manager, String identifier) {}
+    private static final SingleFlightResolver<Key, AudioItem> LOOKUPS = new SingleFlightResolver<>();
+    static final class ProviderReference extends AudioReference {
+        ProviderReference(String key) { super(key, null); }
+    }
+
+    private static CompletableFuture<AudioItem> loadDirect(
+            com.sedmelluq.discord.lavaplayer.player.AudioPlayerManager manager, String identifier) {
         var future = new CompletableFuture<AudioItem>();
-        var loading = manager.loadItem(identifier, new AudioLoadResultHandler() {
+        var loading = manager.loadItem(new ProviderReference(identifier), new AudioLoadResultHandler() {
             @Override
             public void trackLoaded(AudioTrack track) {
                 future.complete(track);
@@ -143,12 +154,18 @@ public abstract class AudioMirrorTrack extends SolaceAudioTrack {
     }
 
     public AudioItem resolveFromProvider(String identifier) {
+        var subscription = resolveFromProviderAsync(identifier);
         try {
-            return resolveFromProviderAsync(identifier).get(15, java.util.concurrent.TimeUnit.SECONDS);
-        } catch (Exception e) {
-            log.debug("Resolution timed out or failed for identifier {}: {}", identifier, e.getMessage());
-            return AudioReference.NO_TRACK;
+            return subscription.get(3500, java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException |
+                 java.util.concurrent.CancellationException failure) {
+            log.debug("Provider unavailable ({})", failure.getClass().getSimpleName());
+        } finally {
+            subscription.cancel(true);
         }
+        return AudioReference.NO_TRACK;
     }
 
     @Override

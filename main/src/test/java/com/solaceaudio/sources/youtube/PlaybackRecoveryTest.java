@@ -181,4 +181,61 @@ class PlaybackRecoveryTest {
             assertEquals(1, calls.get());
         }
     }
+
+    @Test void interruptingFirstOfFiftyDoesNotCancelOtherSubscribers() throws Exception {
+        var pool = Executors.newFixedThreadPool(50);
+        var ready = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var owner = new java.util.concurrent.atomic.AtomicReference<Thread>();
+        var hit = song(200000);
+        try (var search = new YouTubeSearch()) {
+            Callable<AudioItem> load = () -> {
+                ready.countDown();
+                release.await();
+                return hit;
+            };
+            var first = pool.submit(() -> {
+                owner.set(Thread.currentThread());
+                assertSame(AudioReference.NO_TRACK, search.find("shared", load, load));
+                return Thread.currentThread().isInterrupted();
+            });
+            assertTrue(ready.await(3, TimeUnit.SECONDS));
+            var others = new ArrayList<Future<AudioItem>>();
+            for (int i = 0; i < 49; i++) others.add(pool.submit(() -> search.find("shared", load, load)));
+            long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+            while (search.stats().get("joined") < 49 && System.nanoTime() < until) Thread.sleep(5);
+            assertEquals(49L, search.stats().get("joined"));
+            owner.get().interrupt();
+            assertTrue(first.get(1, TimeUnit.SECONDS));
+            release.countDown();
+            for (var other : others) assertSame(hit, other.get(2, TimeUnit.SECONDS));
+            assertEquals(1L, search.stats().get("coldSearches"));
+            assertEquals(0L, search.stats().get("failures"));
+            assertEquals(0L, search.stats().get("active"));
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test void loneCancellationStopsWorkerAndAllowsFreshSearch() throws Exception {
+        try (var search = new YouTubeSearch()) {
+            var running = new CountDownLatch(1);
+            var stopped = new CountDownLatch(1);
+            var caller = new Thread(() -> search.find("key", () -> {
+                running.countDown();
+                try { Thread.sleep(10000); } finally { stopped.countDown(); }
+                return null;
+            }, () -> null));
+            caller.start();
+            assertTrue(running.await(2, TimeUnit.SECONDS));
+            caller.interrupt();
+            caller.join(2000);
+            assertFalse(caller.isAlive());
+            assertTrue(stopped.await(2, TimeUnit.SECONDS));
+            var hit = song(200000);
+            assertSame(hit, search.find("key", () -> hit, () -> null));
+            assertEquals(1L, search.stats().get("cancelled"));
+        }
+    }
 }
