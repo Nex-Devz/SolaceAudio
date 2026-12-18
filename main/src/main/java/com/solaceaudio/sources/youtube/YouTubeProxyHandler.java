@@ -101,7 +101,7 @@ public class YouTubeProxyHandler {
     private volatile PoTokenManager poTokenManager;
     private final YtMusicCookieAuth ytMusicCookieAuth;
     private final com.solaceaudio.core.MemoryCacheManager<StreamResult> streamCache =
-            new com.solaceaudio.core.MemoryCacheManager<>(500, Duration.ofHours(5).toMillis());
+            new com.solaceaudio.core.MemoryCacheManager<>(500, Duration.ofHours(5).toMillis(), true);
 
     /**
      * Timestamp of the most recent cipher service failure.
@@ -854,7 +854,7 @@ public class YouTubeProxyHandler {
 
         for (JsonNode fmt : formats) {
             String mimeType = fmt.path("mimeType").asText("");
-            if (!mimeType.startsWith("audio/")) {
+            if (!(mimeType.startsWith("audio/webm") || mimeType.startsWith("audio/mp4"))) {
                 continue;
             }
 
@@ -875,7 +875,8 @@ public class YouTubeProxyHandler {
             int adjusted = isOpus ? bitrate + 1 : bitrate;
 
             candidates.add(new AudioFormatCandidate(rawUrl, cipherStr, mimeType, adjusted, bitrate,
-                    client.requiresCipher()));
+                    client.requiresCipher(), fmt.path("contentLength").asLong(-1),
+                    fmt.path("approxDurationMs").asLong(-1)));
         }
 
         if (candidates.isEmpty()) {
@@ -887,37 +888,25 @@ public class YouTubeProxyHandler {
         // The formats are resolved in bitrate order rather than all at once: every resolution
         // is a round trip to the cipher service, so resolving the best format first means the
         // common case costs one round trip instead of one per format.
-        String bestUrl = null;
-        String bestMimeType = null;
-        int bestBitrate = 0;
-        List<String> fallbacks = new ArrayList<>();
-
-        for (AudioFormatCandidate candidate : candidates) {
+        for (int i = 0; i < candidates.size(); i++) {
+            AudioFormatCandidate candidate = candidates.get(i);
             long failuresBefore = lastCipherFailureAt.get();
             String url = resolveCandidate(candidate);
             if (url == null) {
-                // The cipher service is shared by every client, so once it has failed the
-                // remaining formats would fail for the same reason. Stop instead of waiting
-                // out the timeout once per format.
-                if (lastCipherFailureAt.get() != failuresBefore) {
-                    break;
-                }
+                if (lastCipherFailureAt.get() != failuresBefore) break;
                 continue;
             }
-            if (bestUrl == null) {
-                bestUrl = url;
-                bestMimeType = candidate.mimeType;
-                bestBitrate = candidate.bitrate;
-            } else {
-                fallbacks.add(url);
+            var alternatives = new ArrayList<java.util.function.Supplier<StreamResult>>();
+            for (int j = i + 1; j < candidates.size(); j++) {
+                AudioFormatCandidate next = candidates.get(j);
+                alternatives.add(() -> {
+                    String resolved = resolveCandidate(next);
+                    return resolved == null ? null : new StreamResult(resolved, next, client, List.of());
+                });
             }
+            return new StreamResult(url, candidate, client, alternatives);
         }
-
-        if (bestUrl == null) {
-            return null;
-        }
-
-        return new StreamResult(bestUrl, bestMimeType, "youtube-direct", bestBitrate, client.getUserAgent(), fallbacks);
+        return null;
     }
 
     private String resolveCandidate(AudioFormatCandidate candidate) {
@@ -940,15 +929,18 @@ public class YouTubeProxyHandler {
         final int adjustedBitrate;
         final int bitrate;
         final boolean requiresCipher;
+        final long length, duration;
 
         AudioFormatCandidate(String rawUrl, String cipherStr, String mimeType, int adjustedBitrate, int bitrate,
-                             boolean requiresCipher) {
+                             boolean requiresCipher, long length, long duration) {
             this.rawUrl = rawUrl;
             this.cipherStr = cipherStr;
             this.mimeType = mimeType;
             this.adjustedBitrate = adjustedBitrate;
             this.bitrate = bitrate;
             this.requiresCipher = requiresCipher;
+            this.length = length;
+            this.duration = duration;
         }
     }
 
@@ -1381,19 +1373,29 @@ public class YouTubeProxyHandler {
         public final String source;
         public final int bitrate;
         public final String userAgent;
-        public final List<String> fallbackUrls;
+        public final long length, duration;
+        final List<java.util.function.Supplier<StreamResult>> alternatives;
 
-        public StreamResult(String url, String mimeType, String source, int bitrate, String userAgent) {
-            this(url, mimeType, source, bitrate, userAgent, Collections.emptyList());
+        private StreamResult(String url, AudioFormatCandidate format, InnerTubeClient client,
+                             List<java.util.function.Supplier<StreamResult>> alternatives) {
+            this.url = url;
+            mimeType = format.mimeType;
+            source = client.getClientName();
+            bitrate = format.bitrate;
+            userAgent = client.getUserAgent();
+            length = format.length;
+            duration = format.duration;
+            this.alternatives = List.copyOf(alternatives);
         }
 
-        public StreamResult(String url, String mimeType, String source, int bitrate, String userAgent, List<String> fallbackUrls) {
+        public StreamResult(String url, String mimeType, String source, int bitrate, String userAgent) {
             this.url = url;
             this.mimeType = mimeType;
             this.source = source;
             this.bitrate = bitrate;
             this.userAgent = userAgent;
-            this.fallbackUrls = fallbackUrls != null ? fallbackUrls : Collections.emptyList();
+            this.length = this.duration = -1;
+            this.alternatives = List.of();
         }
     }
 

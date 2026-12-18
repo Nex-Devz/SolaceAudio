@@ -35,14 +35,19 @@ public abstract class AudioMirrorTrack extends SolaceAudioTrack {
                 throw new FriendlyException("No preview stream URL available for track", FriendlyException.Severity.COMMON, null);
             }
             try (var httpInterface = this.sourceManager.getHttpInterface()) {
-                try (var stream = new PersistentHttpStream(httpInterface, new URI(this.previewUrl), this.trackInfo.length)) {
+                try (var stream = new PersistentHttpStream(httpInterface, new URI(this.previewUrl), com.sedmelluq.discord.lavaplayer.tools.Units.CONTENT_LENGTH_UNKNOWN)) {
                     processDelegate(createInternalTrack(this.trackInfo, stream), executor);
                 }
             }
             return;
         }
 
-        AudioItem resolved = this.sourceManager.getResolver().apply(this);
+        var resolver = this.sourceManager.getResolver();
+        if (resolver instanceof TrackResolutionEngine engine) {
+            engine.play(this, executor);
+            return;
+        }
+        AudioItem resolved = resolver.apply(this);
 
         if (resolved instanceof AudioPlaylist playlist) {
             var tracks = playlist.getTracks();
@@ -77,6 +82,11 @@ public abstract class AudioMirrorTrack extends SolaceAudioTrack {
         throw new TrackResolutionException("Unable to resolve a playable mirror for " + describeTrack());
     }
 
+    void playResolved(InternalAudioTrack track, LocalAudioTrackExecutor executor) throws Exception {
+        track.setUserData(getUserData());
+        processDelegate(track, executor);
+    }
+
     private String describeTrack() {
         StringBuilder builder = new StringBuilder("'").append(this.trackInfo.title).append("'");
         if (this.trackInfo.author != null && !this.trackInfo.author.isBlank()) {
@@ -98,8 +108,13 @@ public abstract class AudioMirrorTrack extends SolaceAudioTrack {
     }
 
     public CompletableFuture<AudioItem> resolveFromProviderAsync(String identifier) {
+        return load(sourceManager.getAudioPlayerManager(), identifier);
+    }
+
+    public static CompletableFuture<AudioItem> load(com.sedmelluq.discord.lavaplayer.player.AudioPlayerManager manager,
+                                                    String identifier) {
         var future = new CompletableFuture<AudioItem>();
-        this.sourceManager.getAudioPlayerManager().loadItem(identifier, new AudioLoadResultHandler() {
+        var loading = manager.loadItem(identifier, new AudioLoadResultHandler() {
             @Override
             public void trackLoaded(AudioTrack track) {
                 future.complete(track);
@@ -121,6 +136,9 @@ public abstract class AudioMirrorTrack extends SolaceAudioTrack {
             }
         });
 
+        future.whenComplete((item, failure) -> {
+            if (future.isCancelled() && loading != null) loading.cancel(true);
+        });
         return future;
     }
 

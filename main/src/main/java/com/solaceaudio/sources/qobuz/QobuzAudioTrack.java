@@ -57,6 +57,7 @@ public class QobuzAudioTrack extends AudioMirrorTrack {
                     }
                 }
             } catch (Exception ex) {
+                com.solaceaudio.resolver.TrackResolutionEngine.checkRetry(executor, ex);
                 log.warn("Qobuz direct stream playback failed for [{}], falling back to mirror ladder: {}", trackInfo.title, ex.getMessage());
             }
         }

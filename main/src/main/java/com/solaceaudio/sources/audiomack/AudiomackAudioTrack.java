@@ -27,6 +27,11 @@ public class AudiomackAudioTrack extends DelegatedAudioTrack {
         this.sourceManager = sourceManager;
     }
 
+    @Override
+    public AudiomackAudioSourceManager getSourceManager() {
+        return sourceManager;
+    }
+
     public String getArtworkUrl() {
         return artworkUrl;
     }

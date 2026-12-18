@@ -52,6 +52,7 @@ public class SpotifyAudioTrack extends AudioMirrorTrack {
                         }
                     }
                 } catch (Exception ex) {
+                    com.solaceaudio.resolver.TrackResolutionEngine.checkRetry(executor, ex);
                     org.slf4j.LoggerFactory.getLogger(SpotifyAudioTrack.class).warn(
                             "Spotify native sidecar stream failed for [{}], falling back to mirror resolution: {}",
                             this.trackInfo.title, ex.getMessage());

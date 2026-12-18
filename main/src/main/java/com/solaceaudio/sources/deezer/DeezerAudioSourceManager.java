@@ -120,7 +120,7 @@ public class DeezerAudioSourceManager extends SolaceAudioSourceManager {
             return AudioReference.NO_TRACK;
         }
 
-        JsonNode data = api.searchTracks(query, MAX_SEARCH_RESULTS);
+        JsonNode data = getTracksArray(api.searchTracks(query, MAX_SEARCH_RESULTS));
         if (data == null || !data.isArray() || data.isEmpty()) {
             return AudioReference.NO_TRACK;
         }
@@ -153,7 +153,7 @@ public class DeezerAudioSourceManager extends SolaceAudioSourceManager {
             return AudioReference.NO_TRACK;
         }
 
-        JsonNode tracksNode = charts.has("tracks") ? charts.get("tracks") : charts;
+        JsonNode tracksNode = getTracksArray(charts);
         if (tracksNode == null || !tracksNode.isArray() || tracksNode.isEmpty()) {
             return AudioReference.NO_TRACK;
         }
@@ -286,9 +286,9 @@ public class DeezerAudioSourceManager extends SolaceAudioSourceManager {
         String artistUrl = data.has("artist_url") ? data.get("artist_url").asText()
                 : "https://www.deezer.com/artist/" + id;
 
-        JsonNode tracksNode = data.has("top_tracks") ? data.get("top_tracks") : getTracksArray(data);
+        JsonNode tracksNode = getTracksArray(data);
         if (tracksNode == null) {
-            JsonNode radioData = api.getArtistRadio(id, artistLoadLimit);
+            JsonNode radioData = getTracksArray(api.getArtistRadio(id, artistLoadLimit));
             if (radioData != null && radioData.isArray()) {
                 tracksNode = radioData;
             }
@@ -313,11 +313,12 @@ public class DeezerAudioSourceManager extends SolaceAudioSourceManager {
         );
     }
 
-    private JsonNode getTracksArray(JsonNode data) {
-        for (String key : new String[]{"tracks", "top_tracks", "songs"}) {
-            if (data.has(key) && data.get(key).isArray()) {
-                return data.get(key);
-            }
+    static JsonNode getTracksArray(JsonNode data) {
+        if (data == null || data.isArray()) return data;
+        for (String key : new String[]{"tracks", "top_tracks", "songs", "data"}) {
+            JsonNode node = data.path(key);
+            if (node.isArray()) return node;
+            if (node.path("data").isArray()) return node.get("data");
         }
         return null;
     }

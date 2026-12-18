@@ -8,7 +8,7 @@ lavalink:
 
   plugins:
     # SolaceAudio Multi-Source Audio Engine (JioSaavn, Spotify, Deezer, Apple Music, Amazon, Gaana)
-    - dependency: "com.github.Nex-Devz.SolaceAudio:solaceaudio-plugin:1.0.36"
+    - dependency: "com.github.Nex-Devz.SolaceAudio:solaceaudio-plugin:1.0.37"
       repository: "https://jitpack.io"
 
     # Official YouTube source. SolaceAudio detects this plugin and layers its oEmbed metadata
@@ -107,22 +107,12 @@ plugins:
       ytdlp: false
 
     providers:
-      # Resolution mirror ladder tried in order when resolving external tracks:
-      - "spsearch:\"{isrc}\""
-      - "spsearch:{query}"
+      # At most two lookups at once. Use direct playback sources only.
+      - "ytsearch:{query}"
+      - "jssearch:{query}"
       - "dzisrc:{isrc}"
       - "dzsearch:{query}"
-      - "ytsearch:\"{isrc}\""
-      - "ytsearch:{query}"
-      - "jssearch:\"{isrc}\""
-      - "jssearch:{query}"
-      - "azsearch:{query}"
-      - "admsearch:{query}"
-      - "shsearch:{query}"
-      - "qbsearch:{query}"
-      - "tdsearch:{query}"
       - "scsearch:{query}"
-      - "bcsearch:{query}"
 
     spotify:
       countryCode: "US"
@@ -213,11 +203,11 @@ plugins:
       oembed: true
       # Intelligent mirror fallback if direct YouTube playback is blocked on host IP
       mirror: true
-      # Mirror providers are tried in order when direct YouTube playback fails. Leave empty to
-      # use the built-in cross-service list (Spotify, Deezer, JioSaavn, Apple Music, Amazon Music).
+      # Mirror providers are checked two at a time after a direct failure. Leave empty to
+      # use the built-in cross-service list (JioSaavn, Deezer, Audiomack, SoundCloud).
       mirrorProviders: []
       nativeSource: false
-      localDiskCache: true
+      localDiskCache: false
       diskCachePath: "youtube-cache"
       maxDiskCacheMb: 10240
       cipherUrl: "https://cipher.kikkia.dev"

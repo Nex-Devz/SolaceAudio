@@ -51,6 +51,7 @@ public class TidalAudioTrack extends AudioMirrorTrack {
                     }
                 }
             } catch (Exception ex) {
+                com.solaceaudio.resolver.TrackResolutionEngine.checkRetry(executor, ex);
                 log.warn("Tidal direct stream playback failed for [{}], falling back to mirror ladder: {}", trackInfo.title, ex.getMessage());
             }
         }

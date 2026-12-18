@@ -40,4 +40,16 @@ public class AudiomackAudioSourceManagerTest {
         // loadItem returns AudioItem or NO_TRACK if network is offline in mock
         assertNotNull(item);
     }
+
+    @org.junit.jupiter.api.Test
+    void trackAndCloneKeepTheirEncodingSource() {
+        var source = new AudiomackAudioSourceManager();
+        try {
+            var info = new com.sedmelluq.discord.lavaplayer.track.AudioTrackInfo(
+                    "Song", "Artist", 180000, "123", false, "https://audiomack.com/artist/song/song");
+            var track = new AudiomackAudioTrack(info, null, source);
+            org.junit.jupiter.api.Assertions.assertSame(source, track.getSourceManager());
+            org.junit.jupiter.api.Assertions.assertSame(source, track.makeClone().getSourceManager());
+        } finally { source.shutdown(); }
+    }
 }

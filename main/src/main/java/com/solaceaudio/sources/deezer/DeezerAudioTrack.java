@@ -36,22 +36,12 @@ public class DeezerAudioTrack extends SolaceAudioTrack {
 
     @Override
     public void process(LocalAudioTrackExecutor executor) throws Exception {
-        String streamUrl = sourceManager.getApiHandler().getStreamUrl(trackInfo.identifier);
-
-        if (streamUrl == null || streamUrl.isBlank()) {
-            if (this.previewUrl != null && !this.previewUrl.isBlank()) {
-                streamUrl = this.previewUrl;
-            } else {
-                throw new FriendlyException("Failed to resolve Deezer stream for track: " + trackInfo.title,
-                        FriendlyException.Severity.COMMON, null);
-            }
-        }
-
-        log.debug("Streaming Deezer track {} from: {}", trackInfo.identifier, streamUrl);
+        String streamUrl = requireStream(preview, preview ? previewUrl :
+                sourceManager.getApiHandler().getStreamUrl(trackInfo.identifier));
 
         try (HttpInterface httpInterface = sourceManager.getHttpInterface()) {
             try (PersistentHttpStream stream = new PersistentHttpStream(httpInterface, new URI(streamUrl), Units.CONTENT_LENGTH_UNKNOWN)) {
-                boolean isEncrypted = streamUrl.contains("dzcdn.net") || streamUrl.contains("deezer.com");
+                boolean isEncrypted = !preview && (streamUrl.contains("dzcdn.net") || streamUrl.contains("deezer.com"));
                 if (isEncrypted) {
                     try (DeezerBlowfishInputStream decrypted = new DeezerBlowfishInputStream(
                             stream, trackInfo.identifier, sourceManager.getMasterKey());
@@ -71,6 +61,13 @@ public class DeezerAudioTrack extends SolaceAudioTrack {
                 }
             }
         }
+    }
+
+    static String requireStream(boolean preview, String url) {
+        if (url == null || url.isBlank() || (!preview && url.contains("cdnt-preview"))) {
+            throw new FriendlyException("Deezer full stream unavailable", FriendlyException.Severity.COMMON, null);
+        }
+        return url;
     }
 
     @Override

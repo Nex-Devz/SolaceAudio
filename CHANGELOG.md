@@ -4,6 +4,25 @@ All notable changes to SolaceAudio are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.37] - 2026-12-18
+
+### Playback and search
+
+- Share concurrent YouTube searches, start a fallback on slow or empty results and expose timings on the health endpoint.
+- Check up to two direct providers at a time with an eight-second lookup budget. Avoid metadata cycles, preview substitution and restarting after playback has begun.
+- Resume interrupted native YouTube byte ranges and select a matching decoder per format. Resolve alternative formats only after a failure.
+- Replace background media downloads with optional, verified single-writer caching of native streams. Existing unverified media is ignored.
+- Respect YouTube mirror and oEmbed switches. Use fresh delegates for each player.
+- Restore Audiomack track encoding and parse nested Deezer search, album, playlist and artist responses.
+
+### Live verification
+
+All 129 tests passed, including live probes. The Lavalink 4.3.0 test node loaded YouTube and YouTube Music searches, standard and shortened video links, and Spotify, Apple Music, Amazon Music, Audiomack, JioSaavn, Pandora, Shazam and Flowery TTS requests.
+
+### Known limitations
+
+Deezer, Gaana and Qobuz returned empty results from the test network. Tidal returned HTTP 403 upstream. Lavalink’s built-in SoundCloud source reported unsupported formats. Full playback in a production Discord session has not been verified.
+
 ## [1.0.36] - 2026-12-14
 
 ### Added

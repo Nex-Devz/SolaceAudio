@@ -26,10 +26,15 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
+import com.solaceaudio.resolver.TrackResolutionEngine;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class YouTubeSourceManager implements AudioSourceManager {
+
+    private final YouTubeSearch searches = new YouTubeSearch();
+
+    public java.util.Map<String, Long> searchStats() { return searches.stats(); }
 
     private static final Logger log = LoggerFactory.getLogger(YouTubeSourceManager.class);
     private static final String oembedUrl = "https://www.youtube.com/oembed?url=";
@@ -58,6 +63,10 @@ public class YouTubeSourceManager implements AudioSourceManager {
             .connectTimeout(Duration.ofSeconds(10))
             .build();
     private final ObjectMapper mapper = new ObjectMapper();
+    void watch(RangeStream stream) {
+        stream.watch(cleanupExecutor);
+    }
+
     private final ScheduledExecutorService cleanupExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "SolaceAudio-YouTube-Cleanup");
         t.setDaemon(true);
@@ -155,7 +164,7 @@ public class YouTubeSourceManager implements AudioSourceManager {
         this.maxDiskCacheMb = Math.max(0L, Math.min(maxDiskCacheMb, 1_000_000L));
         this.proxyHandler = new YouTubeProxyHandler(this.cipherUrl, potokenUrl, potokenVisitorData, potoken, cookie, cookieFile);
 
-        this.mirrorProviders = resolveMirrorProviders(mirrorProviders);
+        setMirrorProviders(mirrorProviders);
 
         if (this.localDiskCache) {
             if (!safeDir.exists()) {
@@ -216,7 +225,7 @@ public class YouTubeSourceManager implements AudioSourceManager {
 
             int deletedFiles = 0;
             for (File file : files) {
-                if (!file.isFile()) continue;
+                if (!file.isFile() || file.getName().endsWith(".part")) continue;
                 long len = file.length();
                 String name = file.getName();
                 if (file.delete()) {
@@ -360,8 +369,18 @@ public class YouTubeSourceManager implements AudioSourceManager {
         return mirrorProviders;
     }
 
+    private volatile TrackResolutionEngine mirrors;
+
+    TrackResolutionEngine mirrorEngine() { return mirrors; }
+
     public void setMirrorProviders(List<String> providers) {
         this.mirrorProviders = resolveMirrorProviders(providers);
+        String[] templates = mirrorProviders.length == 0
+                ? new String[]{"jssearch:{query}", "dzsearch:{query}", "admsearch:{query}", "scsearch:{query}"}
+                : java.util.Arrays.stream(mirrorProviders)
+                    .map(p -> p.replace("%QUERY%", "{query}").replace("%ISRC%", "{isrc}"))
+                    .map(p -> p.endsWith(":") ? p + "{query}" : p).toArray(String[]::new);
+        mirrors = new TrackResolutionEngine(templates);
     }
 
     public YouTubeProxyHandler getProxyHandler() {
@@ -505,14 +524,15 @@ public class YouTubeSourceManager implements AudioSourceManager {
     }
 
     public OembedData fetchOembedData(String url) throws Exception {
-        String reqUrl = oembedUrl + url;
+        if (!oembed) return null;
+        String reqUrl = oembedUrl + java.net.URLEncoder.encode(url, java.nio.charset.StandardCharsets.UTF_8);
         if (!reqUrl.contains("format=json")) {
             reqUrl += "&format=json";
         }
         HttpRequest req = HttpRequest.newBuilder()
                 .uri(URI.create(reqUrl))
                 .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-                .timeout(Duration.ofSeconds(6))
+                .timeout(Duration.ofSeconds(3))
                 .GET()
                 .build();
         HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
@@ -537,16 +557,20 @@ public class YouTubeSourceManager implements AudioSourceManager {
 
         boolean isSearch = reference.identifier.startsWith("ytsearch:") || reference.identifier.startsWith("ytmsearch:");
         if (isSearch) {
-            AudioPlaylist cached = searchCache.get(reference.identifier);
+            String key = reference.identifier.trim();
+            AudioPlaylist cached = searchCache.get(key);
             if (cached != null) {
-                log.debug("In-memory cache hit for YouTube search query: {}", reference.identifier);
-                List<AudioTrack> clonedTracks = new ArrayList<>();
-                for (AudioTrack track : cached.getTracks()) {
-                    clonedTracks.add(track.makeClone());
-                }
-                AudioTrack selected = cached.getSelectedTrack() != null ? cached.getSelectedTrack().makeClone() : null;
-                return new BasicAudioPlaylist(cached.getName(), clonedTracks, selected, cached.isSearchResult());
+                searches.hit();
+                return copySearch(cached);
             }
+            AudioItem found = searches.find(key,
+                    () -> originalYouTubeSource == null ? null : originalYouTubeSource.loadItem(manager, reference),
+                    () -> fallbackLoadItem(reference));
+            if (found instanceof AudioPlaylist list) {
+                searchCache.put(key, list);
+                return copySearch(list);
+            }
+            return found instanceof AudioTrack track ? wrapTrack(track.makeClone()) : found;
         }
 
         AudioItem result = null;
@@ -555,58 +579,29 @@ public class YouTubeSourceManager implements AudioSourceManager {
         if (originalYouTubeSource != null) {
             try {
                 result = originalYouTubeSource.loadItem(manager, reference);
+                if (result == AudioReference.NO_TRACK && isYouTubeUrl(reference.identifier)) result = null;
             } catch (Exception e) {
                 loadException = e;
             }
         }
 
-        if ((result == null || loadException != null) && isYouTubeUrl(reference.identifier)) {
+        if (oembed && result == null && isYouTubeUrl(reference.identifier)) {
             try {
                 OembedData data = fetchOembedData(reference.identifier);
                 if (data != null && data.title != null) {
-                    if (originalYouTubeSource != null) {
-                        String[] prefixes = {"ytsearch:", "ytmsearch:"};
-                        String cleanTitle = data.title.replaceAll("[\\p{So}\\p{Cn}]", "").replace('|', ' ').replaceAll("\\s{2,}", " ").trim();
-                        String cleanAuthor = data.authorName != null ? data.authorName.replaceAll("[\\p{So}\\p{Cn}]", "").trim() : "";
-                        String query = cleanTitle + (!cleanAuthor.isEmpty() ? " " + cleanAuthor : "");
-                        for (String prefix : prefixes) {
-                            AudioItem searchResult = originalYouTubeSource.loadItem(manager, new AudioReference(prefix + query, null));
-
-                            if (searchResult instanceof AudioPlaylist) {
-                                String videoId = extractVideoId(reference.identifier);
-                                for (AudioTrack track : ((AudioPlaylist) searchResult).getTracks()) {
-                                    if (track.getIdentifier().equals(videoId) && !track.getInfo().isStream) {
-                                        log.info("Resolved \"{}\" via https://youtube.com/oembed", track.getInfo().title);
-                                        result = track;
-                                        break;
-                                    }
-                                }
-                            } else if (searchResult instanceof AudioTrack) {
-                                AudioTrack track = (AudioTrack) searchResult;
-                                String videoId = extractVideoId(reference.identifier);
-                                if (track.getIdentifier().equals(videoId) && !track.getInfo().isStream) {
-                                    log.info("Resolved \"{}\" via https://youtube.com/oembed", track.getInfo().title);
-                                    result = track;
-                                }
-                            }
-                            if (result != null) break;
-                        }
-                    }
-                    if (result == null) {
-                        String videoId = extractVideoId(reference.identifier);
-                        if (videoId != null) {
-                            AudioTrackInfo trackInfo = new AudioTrackInfo(
-                                    data.title,
-                                    data.authorName != null && !data.authorName.isBlank() ? data.authorName : "YouTube",
-                                    Long.MAX_VALUE,
-                                    videoId,
-                                    false,
-                                    "https://www.youtube.com/watch?v=" + videoId,
-                                    "https://img.youtube.com/vi/" + videoId + "/mqdefault.jpg",
-                                    null
-                            );
-                            result = new YouTubeTrack(trackInfo, videoId, null, this);
-                        }
+                    String videoId = extractVideoId(reference.identifier);
+                    if (videoId != null) {
+                        AudioTrackInfo trackInfo = new AudioTrackInfo(
+                                data.title,
+                                data.authorName != null && !data.authorName.isBlank() ? data.authorName : "YouTube",
+                                Long.MAX_VALUE,
+                                videoId,
+                                false,
+                                "https://www.youtube.com/watch?v=" + videoId,
+                                "https://img.youtube.com/vi/" + videoId + "/mqdefault.jpg",
+                                null
+                        );
+                        result = fromMetadata(trackInfo);
                     }
                 }
             } catch (Exception ignored) {
@@ -631,9 +626,6 @@ public class YouTubeSourceManager implements AudioSourceManager {
                         ? wrapTrack(original.getSelectedTrack())
                         : null;
                 BasicAudioPlaylist playlist = new BasicAudioPlaylist(original.getName(), fixedTracks, selectedTrack, original.isSearchResult());
-                if (isSearch) {
-                    searchCache.put(reference.identifier, playlist);
-                }
                 return playlist;
             }
             return result;
@@ -698,7 +690,7 @@ public class YouTubeSourceManager implements AudioSourceManager {
                                     "https://img.youtube.com/vi/" + videoId + "/mqdefault.jpg",
                                     null
                             );
-                            return new YouTubeTrack(trackInfo, videoId, null, this);
+                            return fromMetadata(trackInfo);
                         }
                     } catch (Exception ignored) {
                     }
@@ -713,7 +705,7 @@ public class YouTubeSourceManager implements AudioSourceManager {
                             "https://img.youtube.com/vi/" + videoId + "/mqdefault.jpg",
                             null
                     );
-                    return new YouTubeTrack(trackInfo, videoId, null, this);
+                    return fromMetadata(trackInfo);
                 }
             }
         }
@@ -724,10 +716,37 @@ public class YouTubeSourceManager implements AudioSourceManager {
         AudioTrackInfo trackInfo = new AudioTrackInfo(
                 info.title, info.author, info.durationMs, info.videoId,
                 info.isStream, info.uri, info.thumbnail, info.isrc);
-        return new YouTubeTrack(trackInfo, info.videoId, null, this);
+        return fromMetadata(trackInfo);
+    }
+
+    // The official YouTube codec stores all data in AudioTrackInfo. Reconstruct
+    // its delegate without an extra network lookup for a native search result.
+    private YouTubeTrack fromMetadata(AudioTrackInfo info) {
+        AudioTrack delegate = null;
+        if (originalYouTubeSource != null) {
+            try {
+                delegate = originalYouTubeSource.decodeTrack(info,
+                        new java.io.DataInputStream(java.io.InputStream.nullInputStream()));
+            } catch (Exception unsupportedCodec) {
+                log.debug("External YouTube codec requires additional data");
+            }
+        }
+        return new YouTubeTrack(info, info.identifier, delegate, this);
+    }
+
+    private AudioPlaylist copySearch(AudioPlaylist list) {
+        var tracks = new ArrayList<AudioTrack>();
+        AudioTrack selected = null;
+        for (AudioTrack item : list.getTracks()) {
+            AudioTrack copy = wrapTrack(item.makeClone());
+            if (item == list.getSelectedTrack()) selected = copy;
+            tracks.add(copy);
+        }
+        return new BasicAudioPlaylist(list.getName(), tracks, selected, list.isSearchResult());
     }
 
     private AudioTrack wrapTrack(AudioTrack original) {
+        if (original instanceof YouTubeTrack) return original;
         return new YouTubeTrack(original.getInfo(), original.getInfo().identifier, original, this);
     }
 
@@ -772,11 +791,12 @@ public class YouTubeSourceManager implements AudioSourceManager {
         } catch (Exception ignored) {
         }
 
-        return new YouTubeTrack(trackInfo, trackInfo.identifier, original, this);
+        return original == null ? fromMetadata(trackInfo) : new YouTubeTrack(trackInfo, trackInfo.identifier, original, this);
     }
 
     @Override
     public void shutdown() {
+        searches.close();
         cleanupExecutor.shutdownNow();
         cacheExecutor.shutdownNow();
         if (proxyHandler != null) {

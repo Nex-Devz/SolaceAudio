@@ -20,10 +20,20 @@ public class MemoryCacheManager<T> {
     }
 
     private final int maxCapacity;
+    private final boolean caseSensitive;
     private final long ttlMs;
     private final LinkedHashMap<String, CacheEntry<T>> cacheMap;
 
     public MemoryCacheManager(int maxCapacity, long ttlMs) {
+        this(maxCapacity, ttlMs, false);
+    }
+
+    private String normalize(String key) {
+        return caseSensitive ? key.trim() : key.trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    public MemoryCacheManager(int maxCapacity, long ttlMs, boolean caseSensitive) {
+        this.caseSensitive = caseSensitive;
         this.maxCapacity = Math.max(100, maxCapacity);
         this.ttlMs = Math.max(1000L, ttlMs);
         this.cacheMap = new LinkedHashMap<>(this.maxCapacity, 0.75f, true) {
@@ -36,7 +46,7 @@ public class MemoryCacheManager<T> {
 
     public synchronized T get(String key) {
         if (key == null || key.isBlank()) return null;
-        String normalized = key.trim().toLowerCase();
+        String normalized = normalize(key);
         CacheEntry<T> entry = cacheMap.get(normalized);
         if (entry == null) return null;
         if (entry.isExpired()) {
@@ -48,12 +58,12 @@ public class MemoryCacheManager<T> {
 
     public synchronized void put(String key, T value) {
         if (key == null || value == null || key.isBlank()) return;
-        String normalized = key.trim().toLowerCase();
+        String normalized = normalize(key);
         cacheMap.put(normalized, new CacheEntry<>(value, ttlMs));
     }
 
     public synchronized void invalidate(String key) {
-        if (key != null) cacheMap.remove(key.trim().toLowerCase());
+        if (key != null) cacheMap.remove(normalize(key));
     }
 
     public synchronized void remove(String key) {
