@@ -154,6 +154,8 @@ public class SolaceAudioPlugin implements AudioPlayerManagerConfiguration {
                 youtubeConfig.getCookieFile(),
                 unused -> manager
             );
+            var settings = pluginConfig.getSponsorblock();
+            this.youtube.getSponsorBlockManager().configure(settings.isEnabled(), settings.getCategories());
             applyClientVersionOverrides(youtubeConfig.getClientVersions());
             if (youtubeConfig.isNativeSource()) {
                 log.info("Native YouTube source forced by configuration. SolaceAudio will register its built-in YouTube audio source manager.");
@@ -452,6 +454,7 @@ public class SolaceAudioPlugin implements AudioPlayerManagerConfiguration {
             return;
         }
 
+        com.solaceaudio.sources.youtube.sponsorblock.SponsorFrameBuffer.install(manager.getConfiguration());
         if (useNativeYoutubeSource()) {
             // The built-in source is forced. Replace the official source if it is present so
             // that exactly one source named "youtube" stays registered - registering a second

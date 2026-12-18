@@ -4,6 +4,21 @@ All notable changes to SolaceAudio are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.40] - 2026-12-18
+
+### YouTube SponsorBlock
+
+- Automatically omit validated sponsor and self-promotion segments at the audio frame buffer. No bot changes or manual seeks are required.
+- Honor the node's SponsorBlock enabled flag and category list. Legacy categories remain available through the segment API but cannot trigger automatic skipping.
+- Load segments asynchronously at playback using an isolated worker pool and a case-sensitive cache. Ignore stale, missing or unsafe timing data and leave other recordings untouched.
+- Add lookup, failure and skipped-range counters to the health response and playback tests for enabled and disabled modes.
+
+### SponsorBlock verification
+
+- All 146 Gradle tests passed with live tests enabled. The unmodified JAR started on Lavalink 4.2.2 with Java 21. Twenty local YouTube and YouTube Music searches returned results with zero SponsorBlock requests; median ytsearch was 624 ms cold and 23 ms cached, and ytmsearch 612 ms cold and 13 ms cached.
+- Enabled playback checks skipped validated sponsor (33.50 s), selfpromo (3.14 s) and mixed (60.70 s across three ranges) segments on Lavalink 4.2.2 with PCM and 4.3.0 with Opus. The three music checks had no skipped timestamps, and disabled runs made zero segment requests.
+- The disabled Opus control on 4.2.2 completed 6/6 on a single-player retry; earlier attempts hit upstream unknown-duration results. See RESULTS.md for the run table.
+
 ## [1.0.39] - 2026-12-18
 
 ### Search and playback

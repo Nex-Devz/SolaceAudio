@@ -100,14 +100,10 @@ public class SponsorBlockController {
         }
 
         SponsorBlockManager sb = yt.getSponsorBlockManager();
-        if (body.containsKey("enabled")) {
-            sb.setEnabled(Boolean.parseBoolean(String.valueOf(body.get("enabled"))));
-        }
-        if (body.containsKey("categories") && body.get("categories") instanceof Collection) {
-            @SuppressWarnings("unchecked")
-            Collection<String> cats = (Collection<String>) body.get("categories");
-            sb.setEnabledCategories(cats);
-        }
+        boolean enabled = body.containsKey("enabled")
+                ? Boolean.parseBoolean(String.valueOf(body.get("enabled"))) : sb.isEnabled();
+        sb.configure(enabled, body.get("categories") instanceof Collection<?> categories
+                ? categories : sb.getEnabledCategories());
 
         return ResponseEntity.ok(Map.of(
                 "enabled", sb.isEnabled(),

@@ -27,7 +27,8 @@ public class PlaybackGate {
             try {
                 Thread.sleep(1500);
                 var manager = plugin.getPlayerManager();
-                manager.getConfiguration().setOutputFormat(StandardAudioDataFormats.DISCORD_PCM_S16_LE);
+                if (!Boolean.getBoolean("gate.opus"))
+                    manager.getConfiguration().setOutputFormat(StandardAudioDataFormats.DISCORD_PCM_S16_LE);
                 var jobs = new ArrayList<Future<Boolean>>();
                 for (String row : Files.readAllLines(Path.of("tracks.tsv"))) {
                     if (!row.isBlank()) jobs.add(pool.submit(() -> play(manager, row.split("\\t"))));
@@ -37,6 +38,7 @@ public class PlaybackGate {
                     try { pass &= job.get(240,TimeUnit.SECONDS); }
                     catch (Exception e) { pass = false; }
                 }
+                System.out.println("STATS " + com.solaceaudio.resolver.PlaybackStats.snapshot());
                 System.out.println("GATE DONE " + pass);
             } catch (Throwable e) { e.printStackTrace(); }
             finally { pool.shutdownNow(); }
@@ -92,6 +94,8 @@ public class PlaybackGate {
             String route = "";
             player.playTrack(track);
             long bytes = 0, last = -1, loud = 0;
+            var gaps = new ArrayList<String>();
+            long omitted = 0;
             long expected = track.getInfo().length > 0 ? track.getInfo().length : Long.parseLong(fields[4]);
             if (speech) expected = 15000;
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(50);
@@ -109,9 +113,20 @@ public class PlaybackGate {
                     route = delegates(track);
                 }
                 byte[] data = frame.getData();
-                bytes += data.length;
-                last = frame.getTimecode();
-                for (int i=1; i<data.length; i+=2) {
+                if (Boolean.getBoolean("gate.opus")) {
+                    if (data.length == 0 || !frame.getFormat().equals(StandardAudioDataFormats.DISCORD_OPUS))
+                        throw new IllegalStateException("Expected a nonempty Opus packet");
+                    bytes += frame.getFormat().frameDuration() * 192;
+                } else bytes += data.length;
+                long next = frame.getTimecode();
+                if (last >= 0 && next - last > 21) {
+                    gaps.add((last + 20) + "-" + next);
+                    omitted += next - last - 20;
+                }
+                last = next;
+                if (Boolean.getBoolean("gate.opus")) {
+                    if (!Arrays.equals(data, frame.getFormat().silenceBytes())) loud++;
+                } else for (int i=1; i<data.length; i+=2) {
                     if (Math.abs((int)data[i])>1) { loud++; break; }
                 }
             }
@@ -123,6 +138,13 @@ public class PlaybackGate {
             boolean mediaMatch = media > 0 && Math.abs(media-reference)<2500 &&
                     Math.abs(duration-media)<2500 && Math.abs(last-media)<2500 &&
                     Math.abs(duration-reference)<2500 && Math.abs(last-reference)<2500;
+            if (fields.length == 6) {
+                String observed = gaps.isEmpty() ? "none" : String.join(",", gaps);
+                System.out.println("SEGMENTS " + label + " omittedMs=" + omitted + " gaps=" + observed);
+                catalogMatch = observed.equals(fields[5]) && Math.abs(duration + omitted - expected) < 2500
+                        && Math.abs(last - expected) < 2500;
+                mediaMatch = false;
+            }
             boolean ok = !error.get() && "FINISHED".equals(end.get()) &&
                     (speech ? duration > 300 && duration < 15000 : catalogMatch || mediaMatch) &&
                     loud*20 > duration/2;

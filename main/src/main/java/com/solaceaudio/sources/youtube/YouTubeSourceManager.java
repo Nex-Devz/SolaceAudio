@@ -764,6 +764,7 @@ public class YouTubeSourceManager implements AudioSourceManager {
 
     @Override
     public void shutdown() {
+        sponsorBlockManager.close();
         searches.close();
         cleanupExecutor.shutdownNow();
         cacheExecutor.shutdownNow();

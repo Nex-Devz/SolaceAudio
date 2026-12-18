@@ -8,7 +8,7 @@ lavalink:
 
   plugins:
     # SolaceAudio Multi-Source Audio Engine (JioSaavn, Spotify, Deezer, Apple Music, Amazon, Gaana)
-    - dependency: "com.github.Nex-Devz.SolaceAudio:solaceaudio-plugin:1.0.39"
+    - dependency: "com.github.Nex-Devz.SolaceAudio:solaceaudio-plugin:1.0.40"
       repository: "https://jitpack.io"
 
     # Official YouTube source. SolaceAudio detects this plugin and layers its oEmbed metadata
@@ -235,13 +235,9 @@ plugins:
 
     sponsorblock:
       enabled: true
-      # Categories to automatically skip during YouTube audio playback
       categories:
-        - "sponsor"
-        - "selfpromo"
-        - "interaction"
-        - "intro"
-        - "outro"
+        - sponsor
+        - selfpromo
 
 metrics:
   prometheus:

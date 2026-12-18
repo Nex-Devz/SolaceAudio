@@ -18,6 +18,18 @@ public class SolaceAudioConfig {
             "scsearch:" + QUERY_PATTERN,
             "bcsearch:" + QUERY_PATTERN
     };
+    private final SponsorBlock sponsorblock = new SponsorBlock();
+    public SponsorBlock getSponsorblock() { return sponsorblock; }
+
+    public static class SponsorBlock {
+        private boolean enabled = true;
+        private java.util.List<String> categories = java.util.List.of("sponsor", "selfpromo");
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public java.util.List<String> getCategories() { return categories; }
+        public void setCategories(java.util.List<String> categories) { this.categories = categories; }
+    }
+
     private boolean catalogFallback = true;
 
     public boolean isCatalogFallback() { return catalogFallback; }

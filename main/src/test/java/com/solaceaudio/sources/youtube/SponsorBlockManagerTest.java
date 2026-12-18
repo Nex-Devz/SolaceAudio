@@ -25,7 +25,7 @@ public class SponsorBlockManagerTest {
         SponsorBlockManager manager = new SponsorBlockManager(true);
         Set<String> categories = manager.getEnabledCategories();
         assertTrue(categories.contains("sponsor"));
-        assertTrue(categories.contains("intro"));
+        assertEquals(Set.of("sponsor", "selfpromo"), categories);
 
         // Update categories, verify thread-safe set update
         manager.setEnabledCategories(List.of("sponsor", "music_offtopic"));

@@ -1,4 +1,30 @@
-# SolaceAudio 1.0.39 playback results
+# SolaceAudio playback results
+
+## 1.0.40 SponsorBlock checks
+
+The SHA-256 of the tested JAR is `cad96fbee3250a5c037a94e07aab0c4404bca074e1d2586596d78002a389bc06`.
+
+All 146 Gradle checks passed with live tests enabled. The unmodified JAR started on Lavalink 4.2.2 with Java 21.0.13.1. Twenty local REST searches returned results and triggered zero SponsorBlock requests. For five cold and five repeat requests per prefix, median ytsearch latency was 624 ms cold and 23 ms cached, and ytmsearch was 612 ms cold and 13 ms cached. Search timing varies with the network. The 1.0.39 check on the same machine measured 623/26 ms and 566/31 ms respectively.
+
+Playback checks used a disposable copy of the same JAR plus the PlaybackGate runner. The runner consumed actual audio frames through FINISHED and measured each timestamp jump. The PCM nodes used 48 kHz stereo; the Opus nodes used packet contents and timing. Voice delivery to a Discord channel was not tested.
+
+| Lavalink | Format | SponsorBlock | Passed | Result |
+|---|---|---|---:|---|
+| 4.2.2 | PCM | on | 6/6 | Complete |
+| 4.3.0 | PCM | off | 6/6 | Complete |
+| 4.3.0 | Opus | on | 6/6 | Complete |
+| 4.2.2 | Opus | off | 5/6 | music NO_MATCH |
+| 4.2.2 | Opus | off | 5/6 | selfpromo NO_MATCH |
+| 4.2.2 | Opus | off | 5/6 | sponsor NO_MATCH |
+| 4.2.2 | Opus | off | 6/6 | Complete |
+
+A `NO_MATCH` in the disabled Opus controls means the upstream video had an unknown duration before playback, so the runner rejected the result. The last control used a single player to avoid a simultaneous startup burst.
+
+The sponsor-only video omitted 33.50 seconds, the self-promotion video omitted 3.14 seconds, and the mixed video omitted 60.70 seconds in three ranges. The three regular music checks were Coldplay's Yellow, Billie Eilish's bad guy and The Weeknd's Blinding Lights; no timestamps were omitted from these songs.
+
+Limits: the node sends video IDs to SponsorBlock only for eligible playback, and search or decoding never waits for network responses. Previously buffered frames can play when a response arrives late. Only complete frames within explicitly marked, duration-matched promotions are omitted. Extremely long submissions, missing durations and mismatches over two seconds are ignored. Crowd labels can be wrong, and decoding long promotional segments can briefly exhaust the buffer. A skipped-range counter records decoder activity, not confirmed listener delivery.
+
+## 1.0.39 full playback results
 
 SHA-256 39132ff94c1e2eafd7204a1561f84e7c09a7114d9f23f06b935fcccd3715ee23.
 

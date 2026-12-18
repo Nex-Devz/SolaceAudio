@@ -10,6 +10,7 @@ import com.sedmelluq.discord.lavaplayer.container.mpeg.MpegAudioTrack;
 import com.sedmelluq.discord.lavaplayer.tools.io.NonSeekableInputStream;
 import com.solaceaudio.resolver.AudioMirrorTrack;
 import com.solaceaudio.resolver.TrackResolutionEngine;
+import com.solaceaudio.sources.youtube.sponsorblock.SponsorFrameBuffer;
 
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -45,47 +46,34 @@ public class YouTubeTrack extends DelegatedAudioTrack {
 
     @Override
     public void process(LocalAudioTrackExecutor executor) throws Exception {
-        if (sourceManager != null && sourceManager.getSponsorBlockManager() != null) {
-            try {
-                sourceManager.getCacheExecutor().submit(() -> sourceManager.getSponsorBlockManager().getSegments(videoId));
-            } catch (Exception ignored) {}
-        }
-
-        if (tryCachedPlayback(executor)) {
-            return;
-        }
-
         Exception directException = null;
-
-        if (originalTrack instanceof InternalAudioTrack fallback) {
-            try {
-                processDelegate(fallback, executor);
-                return;
-            } catch (Exception e) {
-                TrackResolutionEngine.checkRetry(executor, e);
-                directException = e;
-            }
-        }
-
-        if (sourceManager != null && sourceManager.getProxyHandler() != null) {
-            try {
-                if (tryProxyStream(executor)) {
+        // Bind only to this recording. Another provider uses a different timeline.
+        try (var playback = SponsorFrameBuffer.bind(executor.getAudioBuffer(),
+                sourceManager.getSponsorBlockManager(), videoId, trackInfo)) {
+            if (tryCachedPlayback(executor)) return;
+            if (originalTrack instanceof InternalAudioTrack fallback) {
+                try {
+                    processDelegate(fallback, executor);
                     return;
+                } catch (Exception e) {
+                    TrackResolutionEngine.checkRetry(executor, e);
+                    directException = e;
                 }
-            } catch (Exception e) {
-                TrackResolutionEngine.checkRetry(executor, e);
-                directException = e;
+            }
+            if (sourceManager.getProxyHandler() != null) {
+                try {
+                    if (tryProxyStream(executor)) return;
+                } catch (Exception e) {
+                    TrackResolutionEngine.checkRetry(executor, e);
+                    directException = e;
+                }
             }
         }
 
-        if (sourceManager.isMirror() && !trackInfo.isStream && tryMirrorFallback(executor)) {
-            return;
-        }
-
-        throw new FriendlyException(
-                "All playback attempts failed for YouTube track " + videoId,
-                FriendlyException.Severity.SUSPICIOUS,
-                directException != null ? directException : new RuntimeException("Video " + videoId));
+        if (sourceManager.isMirror() && !trackInfo.isStream && tryMirrorFallback(executor)) return;
+        throw new FriendlyException("All YouTube playback attempts failed",
+                FriendlyException.Severity.SUSPICIOUS, directException != null ? directException :
+                new IllegalStateException("No playable YouTube format"));
     }
 
     private void decode(InputStream input, boolean webm, LocalAudioTrackExecutor executor) throws Exception {

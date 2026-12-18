@@ -110,6 +110,8 @@ SolaceAudio is engineered from the ground up to solve upstream rate-limiting, IP
 
 ## Source Matrix
 
+**SponsorBlock auto-skip in 1.0.40.** With `plugins.solaceaudio.sponsorblock.enabled: true` and `sponsor`/`selfpromo` in `categories`, validated SponsorBlock ranges are omitted automatically during YouTube playback with no bot changes. Segment lookups never block search or full-song playback. See [Native SponsorBlock Segments](#native-sponsorblock-segments).
+
 **Playback diagnostics in 1.0.39.** The health response includes a rolling window of up to 512 samples. YouTube search percentiles exclude cache hits. First-frame times start at the player start event and sample buffer readiness every 50 ms. They exclude bot lookup time and Discord transport. A possible short finish is a diagnostic hint. A seek or a clip can affect position. The plugin does not restart a song after audio has been delivered.
 
 **Catalog fallback.** Audiomack can recover a failed stream before audio starts. When enabled, a failed or empty Deezer, Gaana, Qobuz, Tidal or SoundCloud keyword search can return matching YouTube Music or JioSaavn results. Returned tracks identify the actual source. A direct track link requires usable metadata and a matching recording and duration. Unavailable pages, albums and playlists are never guessed from their URL. Set `plugins.solaceaudio.catalogFallback: false` to disable this extra routing. Each provider must be enabled on the node.
@@ -151,7 +153,7 @@ Add the plugin dependency to your `application.yml`:
 lavalink:
   defaultPluginSnapshotRepository: "https://maven.lavalink.dev/snapshots"
   plugins:
-    - dependency: "com.github.Nex-Devz.SolaceAudio:solaceaudio-plugin:1.0.39"
+    - dependency: "com.github.Nex-Devz.SolaceAudio:solaceaudio-plugin:1.0.40"
       repository: "https://jitpack.io"
     # Official YouTube source. SolaceAudio detects it and layers oEmbed metadata repair,
     # mirror fallback and disk caching on top of it.
@@ -179,7 +181,7 @@ repositories {
 }
 
 dependencies {
-    implementation("com.github.Nex-Devz.SolaceAudio:solaceaudio-main:1.0.39")
+    implementation("com.github.Nex-Devz.SolaceAudio:solaceaudio-main:1.0.40")
 }
 ```
 
@@ -196,7 +198,7 @@ dependencies {
   <dependency>
     <groupId>com.github.Nex-Devz.SolaceAudio</groupId>
     <artifactId>solaceaudio-main</artifactId>
-    <version>1.0.39</version>
+    <version>1.0.40</version>
   </dependency>
 </dependencies>
 ```
@@ -293,9 +295,6 @@ plugins:
       categories:
         - "sponsor"
         - "selfpromo"
-        - "interaction"
-        - "intro"
-        - "outro"
 ```
 
 ---
@@ -394,7 +393,7 @@ Response:
 {
   "status": "UP",
   "plugin": "SolaceAudio",
-  "version": "1.0.39",
+  "version": "1.0.40",
   "uptimeMs": 348210,
   "jvm": {
     "usedMb": 184,
@@ -453,10 +452,14 @@ GET /v4/lyrics/search?query={searchQuery}
 
 ### Native SponsorBlock Segments
 
-Manage YouTube segment skipping directly through Lavalink REST endpoints:
+From 1.0.40, a node with SponsorBlock enabled automatically skips only configured sponsor and selfpromo segments on finite YouTube playback. No bot changes are required. If upgrading from a disabled configuration or an empty category list, set plugins.solaceaudio.sponsorblock.enabled to true and categories to [sponsor, selfpromo].
+
+The plugin sends the YouTube video ID to SponsorBlock when playback starts. It caches results for 15 minutes and does not wait for this request during search or playback. Audio already buffered before a response arrives is preserved. A missing or mismatched video duration, network failure or excessive skip total leaves the affected audio untouched. The maximum combined omission is 25% of the recording or five minutes, whichever is smaller. Only complete frames inside a marked segment are omitted. Position advances over those frames on the original timeline. Long segments still require decoding and can briefly exhaust the playback buffer.
+
+The optional REST endpoints below report submitted segments and update node-wide settings. Changing settings invalidates active skip plans. New settings take effect on subsequent playback.
 
 ```http
-# Fetch skipped segments for currently active YouTube track
+# Fetch reported segments for currently active YouTube track
 GET /v4/sessions/{sessionId}/players/{guildId}/sponsorblock
 
 # Update enabled categories for dynamic segment skipping
@@ -465,7 +468,7 @@ Content-Type: application/json
 
 {
   "enabled": true,
-  "categories": ["sponsor", "selfpromo", "interaction", "intro", "outro"]
+  "categories": ["sponsor", "selfpromo"]
 }
 ```
 
@@ -492,7 +495,7 @@ Datacenter IP ranges are heavily monitored by YouTube. To resolve this:
 <details>
 <summary><b>Lavalink logs warn: "Release jar is named dev"</b></summary>
 <br/>
-When building locally without a Git tag, Gradle defaults the artifact version to <code>dev</code>. In production releases or CI, setting the environment variable <code>VERSION=1.0.39</code> produces <code>solaceaudio-plugin-1.0.39.jar</code>.
+When building locally without a Git tag, Gradle defaults the artifact version to <code>dev</code>. In production releases or CI, setting the environment variable <code>VERSION=1.0.40</code> produces <code>solaceaudio-plugin-1.0.40.jar</code>.
 </details>
 
 <details>
