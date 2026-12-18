@@ -28,7 +28,7 @@ public class HealthController {
         Map<String, Object> health = new LinkedHashMap<>();
         health.put("status", "UP");
         health.put("plugin", "SolaceAudio");
-        health.put("version", "1.0.37");
+        health.put("version", "1.0.38");
         if (plugin.getYouTubeSource() != null) {
             health.put("youtubeSearch", plugin.getYouTubeSource().searchStats());
         }

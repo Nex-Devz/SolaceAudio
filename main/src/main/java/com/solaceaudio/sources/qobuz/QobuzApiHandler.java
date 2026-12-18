@@ -37,7 +37,10 @@ public class QobuzApiHandler {
     public QobuzApiHandler(String appId, String userAuthToken, CloseableHttpClient httpClient) {
         this.appId = (appId != null && !appId.isBlank()) ? appId.trim() : DEFAULT_APP_ID;
         this.userAuthToken = (userAuthToken != null && !userAuthToken.isBlank()) ? userAuthToken.trim() : null;
-        this.httpClient = httpClient != null ? httpClient : HttpClients.createDefault();
+        this.httpClient = httpClient != null ? httpClient : HttpClients.custom()
+                .setDefaultRequestConfig(org.apache.http.client.config.RequestConfig.custom()
+                        .setConnectionRequestTimeout(2500).setConnectTimeout(3000).setSocketTimeout(4500).build())
+                .disableAutomaticRetries().build();
     }
 
     public void setAppId(String appId) {

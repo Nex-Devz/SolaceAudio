@@ -49,6 +49,15 @@ public class GaanaAudioTrack extends DelegatedAudioTrack {
 
     @Override
     public void process(LocalAudioTrackExecutor executor) throws Exception {
+        try {
+            playDirect(executor);
+        } catch (Exception failure) {
+            com.solaceaudio.resolver.CatalogFallback.recover(sourceManager.fallbackManager(), this,
+                    executor, failure, alternate -> processDelegate(alternate, executor));
+        }
+    }
+
+    private void playDirect(LocalAudioTrackExecutor executor) throws Exception {
         executor.executeProcessingLoop(() -> playback(executor), this::handleSeek);
     }
 

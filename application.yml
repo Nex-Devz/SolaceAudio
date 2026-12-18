@@ -8,7 +8,7 @@ lavalink:
 
   plugins:
     # SolaceAudio Multi-Source Audio Engine (JioSaavn, Spotify, Deezer, Apple Music, Amazon, Gaana)
-    - dependency: "com.github.Nex-Devz.SolaceAudio:solaceaudio-plugin:1.0.37"
+    - dependency: "com.github.Nex-Devz.SolaceAudio:solaceaudio-plugin:1.0.38"
       repository: "https://jitpack.io"
 
     # Official YouTube source. SolaceAudio detects this plugin and layers its oEmbed metadata
@@ -106,6 +106,8 @@ plugins:
       youtube: true
       ytdlp: false
 
+    # On failed searches or unavailable track links return the actual matching provider.
+    catalogFallback: true
     providers:
       # At most two lookups at once. Use direct playback sources only.
       - "ytsearch:{query}"

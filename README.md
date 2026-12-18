@@ -101,7 +101,7 @@ SolaceAudio is engineered from the ground up to solve upstream rate-limiting, IP
     <tr>
       <td><b>Cascade Failover</b></td>
       <td>Automated provider sequence failover (Deezer &rarr; YouTube &rarr; SoundCloud &rarr; Bandcamp)</td>
-      <td>Guarantees uninterrupted audio streaming if any single upstream provider goes down</td>
+      <td>Retries eligible full-length recordings before the first audio frame</td>
     </tr>
   </tbody>
 </table>
@@ -110,6 +110,10 @@ SolaceAudio is engineered from the ground up to solve upstream rate-limiting, IP
 
 ## Source Matrix
 
+**Catalog fallback in 1.0.38.** When enabled, a failed or empty Deezer, Gaana, Qobuz, Tidal or SoundCloud keyword search can return matching YouTube Music or JioSaavn results. Returned tracks identify the actual source. A direct track link requires usable metadata and a matching recording and duration. Unavailable pages, albums and playlists are never guessed from their URL. Set `plugins.solaceaudio.catalogFallback: false` to disable this extra routing. Each provider must be enabled on the node.
+
+The [full playback checks](integration/README.md) measure decoded audio. A successful mirror does not establish native catalog availability or lossless quality.
+
 <div align="center">
 
 | Provider | Ingestion Mode | Stream Output | Authentication Pipeline | Status |
@@ -117,14 +121,14 @@ SolaceAudio is engineered from the ground up to solve upstream rate-limiting, IP
 | **Spotify** | ISRC & Metadata Mirror | 320kbps / 160kbps MP3 / Opus | Nuance Metadata Schema | ![Online](https://img.shields.io/badge/Online-00DF72?style=flat-square) |
 | **Apple Music** | `amsearch:`, Albums, Playlists | High-Fidelity Audio Mirror | Auto-scraped Developer Bearer Token | ![Online](https://img.shields.io/badge/Online-00DF72?style=flat-square) |
 | **YouTube** | VisionOS / Cobalt TV / TvCast / Web | 160kbps Opus / AAC | Zero-BotGuard TV Downgrade & PoToken | ![Online](https://img.shields.io/badge/Online-00DF72?style=flat-square) |
-| **Deezer** | Direct Blowfish Decryption | Direct 320kbps MP3 / FLAC | In-Process Blowfish-CBC & Optional ARL | ![Online](https://img.shields.io/badge/Online-00DF72?style=flat-square) |
+| **Deezer** | Direct Blowfish Decryption | Direct 320kbps MP3 / FLAC | In-Process Blowfish-CBC & Optional ARL | Native or mirror |
 | **JioSaavn** | Native Audio Extraction | Up to 320kbps MP4 Container | Public CDN Edge | ![Online](https://img.shields.io/badge/Online-00DF72?style=flat-square) |
-| **Gaana** | Native Chunked Stream | Master CDN HLS Transport | Public Stream Endpoint | ![Online](https://img.shields.io/badge/Online-00DF72?style=flat-square) |
+| **Gaana** | Native Chunked Stream | Master CDN HLS Transport | Public Stream Endpoint | Native or mirror |
 | **Amazon Music** | Metadata Cross-Resolution | High-Fidelity Mirror | Public Search Pipeline | ![Online](https://img.shields.io/badge/Online-00DF72?style=flat-square) |
 | **Audiomack** | Native CDN Streaming | Direct 320kbps MP3 / AAC | OAuth 1.0a HMAC-SHA1 Web Protocol | ![Online](https://img.shields.io/badge/Online-00DF72?style=flat-square) |
 | **Shazam** | Metadata & Track Discovery | Audio Mirror Engine | Public Discovery & Recognition API | ![Online](https://img.shields.io/badge/Online-00DF72?style=flat-square) |
-| **Qobuz** | `qbsearch:`, Direct FLAC / Mirror | Hi-Res FLAC / 320kbps MP3 | Web App ID `712109809` & Optional Token | ![Online](https://img.shields.io/badge/Online-00DF72?style=flat-square) |
-| **Tidal** | `tdsearch:`, Direct FLAC / Mirror | Hi-Fi FLAC / Mirror Ladder | Client Token `zU4XHVVkc2tDPo4t` & OAuth | ![Online](https://img.shields.io/badge/Online-00DF72?style=flat-square) |
+| **Qobuz** | `qbsearch:`, Direct FLAC / Mirror | Hi-Res FLAC / 320kbps MP3 | Web App ID `712109809` & Optional Token | Native or mirror |
+| **Tidal** | `tdsearch:`, Direct FLAC / Mirror | Hi-Fi FLAC / Mirror Ladder | Client token or OAuth | Native or mirror |
 | **Pandora** | Direct Stream Resolution | Adaptive Bitrate AAC | None Required | ![Online](https://img.shields.io/badge/Online-00DF72?style=flat-square) |
 | **FloweryTTS** | Real-time Neural Synthesis | Uncompressed PCM Audio | Public Neural Speech API | ![Online](https://img.shields.io/badge/Online-00DF72?style=flat-square) |
 | **Last.fm** | Contextual Recommendation Graph | Algorithmic Metadata | Optional API Key | ![Online](https://img.shields.io/badge/Online-00DF72?style=flat-square) |
@@ -145,7 +149,7 @@ Add the plugin dependency to your `application.yml`:
 lavalink:
   defaultPluginSnapshotRepository: "https://maven.lavalink.dev/snapshots"
   plugins:
-    - dependency: "com.github.Nex-Devz.SolaceAudio:solaceaudio-plugin:1.0.37"
+    - dependency: "com.github.Nex-Devz.SolaceAudio:solaceaudio-plugin:1.0.38"
       repository: "https://jitpack.io"
     # Official YouTube source. SolaceAudio detects it and layers oEmbed metadata repair,
     # mirror fallback and disk caching on top of it.
@@ -173,7 +177,7 @@ repositories {
 }
 
 dependencies {
-    implementation("com.github.Nex-Devz.SolaceAudio:solaceaudio-main:1.0.37")
+    implementation("com.github.Nex-Devz.SolaceAudio:solaceaudio-main:1.0.38")
 }
 ```
 
@@ -190,7 +194,7 @@ dependencies {
   <dependency>
     <groupId>com.github.Nex-Devz.SolaceAudio</groupId>
     <artifactId>solaceaudio-main</artifactId>
-    <version>1.0.37</version>
+    <version>1.0.38</version>
   </dependency>
 </dependencies>
 ```
@@ -388,7 +392,7 @@ Response:
 {
   "status": "UP",
   "plugin": "SolaceAudio",
-  "version": "1.0.37",
+  "version": "1.0.38",
   "uptimeMs": 348210,
   "jvm": {
     "usedMb": 184,
@@ -486,7 +490,7 @@ Datacenter IP ranges are heavily monitored by YouTube. To resolve this:
 <details>
 <summary><b>Lavalink logs warn: "Release jar is named dev"</b></summary>
 <br/>
-When building locally without a Git tag, Gradle defaults the artifact version to <code>dev</code>. In production releases or CI, setting the environment variable <code>VERSION=1.0.37</code> produces <code>solaceaudio-plugin-1.0.37.jar</code>.
+When building locally without a Git tag, Gradle defaults the artifact version to <code>dev</code>. In production releases or CI, setting the environment variable <code>VERSION=1.0.38</code> produces <code>solaceaudio-plugin-1.0.38.jar</code>.
 </details>
 
 <details>

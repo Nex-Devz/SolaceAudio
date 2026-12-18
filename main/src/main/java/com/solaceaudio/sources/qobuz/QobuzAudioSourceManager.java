@@ -26,7 +26,7 @@ public class QobuzAudioSourceManager extends MirroringSourceManager {
     public static final String SEARCH_PREFIX_QOBUZ = "qobuz:";
 
     public static final Pattern QOBUZ_URL = Pattern.compile(
-            "https?://(?:play\\.|www\\.)?qobuz\\.com/(?:[a-zA-Z]{2}-[a-zA-Z]{2}/)?(?<type>album|track|playlist)/(?:[^/]+/)?(?<id>[a-zA-Z0-9]+)",
+            "https?://(?:play\\.|open\\.|www\\.)?qobuz\\.com/(?:[a-zA-Z]{2}-[a-zA-Z]{2}/)?(?<type>album|track|playlist)/(?:[^/]+/)?(?<id>[a-zA-Z0-9]+)",
             Pattern.CASE_INSENSITIVE
     );
 

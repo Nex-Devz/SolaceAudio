@@ -26,6 +26,11 @@ public class DeezerAudioSourceManager extends SolaceAudioSourceManager {
 
     private static final Logger log = LoggerFactory.getLogger(DeezerAudioSourceManager.class);
 
+    private volatile AudioPlayerManager fallbackManager;
+
+    public void setFallbackManager(AudioPlayerManager manager) { fallbackManager = manager; }
+    AudioPlayerManager fallbackManager() { return fallbackManager; }
+
     public static final String SOURCE_NAME = "deezer";
     public static final String SEARCH_PREFIX = "dzsearch:";
     public static final String ISRC_PREFIX = "dzisrc:";

@@ -18,6 +18,11 @@ public class SolaceAudioConfig {
             "scsearch:" + QUERY_PATTERN,
             "bcsearch:" + QUERY_PATTERN
     };
+    private boolean catalogFallback = true;
+
+    public boolean isCatalogFallback() { return catalogFallback; }
+    public void setCatalogFallback(boolean enabled) { catalogFallback = enabled; }
+
     private boolean passthrough = false;
     private final Crossfade crossfade = new Crossfade();
 

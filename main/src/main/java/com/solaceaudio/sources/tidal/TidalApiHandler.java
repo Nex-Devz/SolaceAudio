@@ -40,7 +40,10 @@ public class TidalApiHandler {
         if (countryCode != null && !countryCode.isBlank()) {
             this.countryCode = countryCode.trim().toUpperCase();
         }
-        this.httpClient = httpClient != null ? httpClient : HttpClients.createDefault();
+        this.httpClient = httpClient != null ? httpClient : HttpClients.custom()
+                .setDefaultRequestConfig(org.apache.http.client.config.RequestConfig.custom()
+                        .setConnectionRequestTimeout(2500).setConnectTimeout(3000).setSocketTimeout(4500).build())
+                .disableAutomaticRetries().build();
     }
 
     public void setToken(String token) {

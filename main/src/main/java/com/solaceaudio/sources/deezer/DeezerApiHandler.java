@@ -62,6 +62,10 @@ public class DeezerApiHandler {
         }
     }
 
+    public boolean hasPlaybackConfiguration() {
+        return !isOfficialApi || (arl != null && !arl.isBlank());
+    }
+
     public String getMasterKey() {
         return masterKey;
     }

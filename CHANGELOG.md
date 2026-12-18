@@ -4,6 +4,19 @@ All notable changes to SolaceAudio are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.38] - 2026-12-18
+
+### Catalog recovery
+
+- Add matched alternatives for Deezer, Gaana, Qobuz, Tidal and SoundCloud keyword searches when the requested catalog fails or returns no usable results.
+- Use public recording metadata and duration checks for individual track links. Return the actual playback source and reject short clips, mismatched identifiers and incompatible editions.
+- Allow Deezer and Gaana to recover from startup failures before the first frame. Bound Tidal and Qobuz HTTP waits and recognize open.qobuz.com track links.
+- Set `plugins.solaceaudio.catalogFallback` to `false` to disable the extra routing. The default is enabled. Backups use enabled YouTube Music and JioSaavn sources.
+
+### Playback verification
+
+The local Lavalink 4.3.0 test ran 14 keyword cases plus four direct links and a second Qobuz query. Each case had to decode the recording to PCM through the final frames and finish normally. The five affected services used matched copies from another provider. These checks do not establish native playback or lossless quality. The Qobuz link used in the earlier diagnosis returned no metadata and remains unresolved. No substitute is guessed for an unidentified track.
+
 ## [1.0.37] - 2026-12-18
 
 ### Playback and search

@@ -445,6 +445,9 @@ public class SolaceAudioPlugin implements AudioPlayerManagerConfiguration {
 
     @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
     public void onApplicationReady() {
+        if (manager != null && pluginConfig.isCatalogFallback()) {
+            com.solaceaudio.resolver.CatalogFallback.install(manager);
+        }
         if (this.youtube == null || this.manager == null || !this.sourcesConfig.isYoutube()) {
             return;
         }

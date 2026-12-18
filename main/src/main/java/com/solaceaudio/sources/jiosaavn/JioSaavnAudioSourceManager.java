@@ -99,6 +99,7 @@ public class JioSaavnAudioSourceManager implements AudioSourceManager {
                 return loadArtist(identifier);
             }
         } catch (Exception e) {
+            if (Thread.currentThread().isInterrupted()) return AudioReference.NO_TRACK;
             log.error("Failed to load JioSaavn identifier {}", identifier, e);
             throw new FriendlyException("Error loading JioSaavn track", FriendlyException.Severity.FAULT, e);
         }

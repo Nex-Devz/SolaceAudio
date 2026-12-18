@@ -29,6 +29,11 @@ public class GaanaAudioSourceManager implements AudioSourceManager, HttpConfigur
 
     private static final Logger log = LoggerFactory.getLogger(GaanaAudioSourceManager.class);
 
+    private volatile AudioPlayerManager fallbackManager;
+
+    public void setFallbackManager(AudioPlayerManager manager) { fallbackManager = manager; }
+    AudioPlayerManager fallbackManager() { return fallbackManager; }
+
     public static final String SOURCE_NAME = "gaana";
     public static final String SEARCH_PREFIX = "gnsearch:";
     public static final String GAANASEARCH_PREFIX = "gaanasearch:";

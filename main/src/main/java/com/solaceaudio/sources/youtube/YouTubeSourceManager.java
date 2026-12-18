@@ -10,7 +10,7 @@ import java.io.DataInput;
 import java.io.DataOutput;
 import java.io.File;
 import java.io.IOException;
-import java.lang.reflect.Field;
+import com.solaceaudio.resolver.SourceRegistry;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -427,7 +427,7 @@ public class YouTubeSourceManager implements AudioSourceManager {
 
     @SuppressWarnings("unchecked")
     private boolean replaceYouTubeSource(AudioPlayerManager manager, boolean delegate) {
-        List<AudioSourceManager> sources = findSourceList(manager);
+        List<AudioSourceManager> sources = SourceRegistry.mutableSources(manager);
         if (sources == null)
             return false;
 
@@ -457,38 +457,6 @@ public class YouTubeSourceManager implements AudioSourceManager {
         }
 
         return false;
-    }
-
-    @SuppressWarnings("unchecked")
-    private List<AudioSourceManager> findSourceList(AudioPlayerManager manager) {
-        Class<?> clazz = manager.getClass();
-
-        while (clazz != null && clazz != Object.class) {
-            for (Field field : clazz.getDeclaredFields()) {
-                try {
-                    field.setAccessible(true);
-                    Object value = field.get(manager);
-                    if (value instanceof List) {
-                        List<?> list = (List<?>) value;
-                        if (!list.isEmpty() && list.get(0) instanceof AudioSourceManager) {
-                            return (List<AudioSourceManager>) value;
-                        }
-                        if (list.isEmpty() && field.getName().toLowerCase().contains("source")) {
-                            return (List<AudioSourceManager>) value;
-                        }
-                    }
-                } catch (java.lang.reflect.InaccessibleObjectException e) {
-                    log.warn("[YouTubeSourceManager] Reflective access denied for field '{}' on '{}'. " +
-                            "YouTube attachment failed. Add --add-opens to JVM args if needed: {}",
-                            field.getName(), clazz.getName(), e.getMessage());
-                    return null;
-                } catch (Exception ignored) {
-                }
-            }
-            clazz = clazz.getSuperclass();
-        }
-
-        return null;
     }
 
     @Override
