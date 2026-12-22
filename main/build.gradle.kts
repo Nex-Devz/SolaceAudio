@@ -20,8 +20,8 @@ repositories {
 }
 
 dependencies {
-    compileOnly("org.jsoup:jsoup:1.16.1")
-    testImplementation("org.jsoup:jsoup:1.16.1")
+    compileOnly("org.jsoup:jsoup:1.24.1")
+    testImplementation("org.jsoup:jsoup:1.24.1")
     compileOnly("dev.arbjerg:lavaplayer:2.2.7")
     compileOnly("dev.arbjerg.lavalink:plugin-api:4.0.6")
     compileOnly("com.fasterxml.jackson.core:jackson-databind:2.17.0")
