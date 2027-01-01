@@ -32,6 +32,12 @@ class CatalogFallbackTest {
         assertFalse(CatalogFallback.sameRecording(target, track("Yellow","Other",266000,null)));
         assertFalse(CatalogFallback.sameRecording(target, track("Yellow (Live)","Coldplay",266000,null)));
         assertFalse(CatalogFallback.matchesQuery("Coldplay Yellow",track("Yellow Cover","Other",266000,null)));
+
+        // Accept soundtrack suffixes, multi-artist credits, and small master-duration differences
+        var kesariya = track("Kesariya (From \"Brahmastra\")", "Pritam, Arijit Singh", 268000, null);
+        assertTrue(CatalogFallback.sameRecording(kesariya, track("Kesariya", "Arijit Singh", 263000, null)));
+        assertTrue(CatalogFallback.sameRecording(track("SIENTE DANCE", "Lowx", 134000, null),
+                track("SIENTE DANCE", "Lowx", 139000, null)));
     }
 
     @Test void parsePublicMetadataWithoutGuessingSlugs() {
