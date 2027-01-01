@@ -190,13 +190,41 @@ public final class CatalogFallback implements AudioSourceManager {
         return words.containsAll(Arrays.asList(normalized.split(" ")));
     }
 
+    private static boolean containsAnyAuthorToken(String targetAuthor, AudioTrackInfo candidate) {
+        String normTarget = TrackNormalizer.normalize(targetAuthor);
+        if (normTarget.isBlank()) return false;
+        String candCombined = TrackNormalizer.normalize(candidate.author + " " + candidate.title);
+        Set<String> candWords = new HashSet<>(Arrays.asList(candCombined.split(" ")));
+        for (String token : normTarget.split(" ")) {
+            if (token.length() >= 3 && candWords.contains(token)) return true;
+        }
+        return false;
+    }
+
+    private static String stripSoundtrackSuffix(String title) {
+        if (title == null) return "";
+        return title
+                .replaceAll("(?i)\\(\\s*from\\s+[^)]*\\)", "")
+                .replaceAll("(?i)\\(\\s*from\\s*\\\\?.*$", "")
+                .trim();
+    }
+
     static boolean sameRecording(AudioTrackInfo target, AudioTrackInfo candidate) {
+        long maxDelta = Math.min(8000, Math.max(4000, target.length / 15));
         if (candidate.isStream || target.length <= 0 || candidate.length <= 0 ||
-                Math.abs(target.length - candidate.length) > Math.min(4000, target.length / 20)) return false;
+                Math.abs(target.length - candidate.length) > maxDelta) return false;
         if (target.isrc != null && !target.isrc.isBlank() && candidate.isrc != null && !candidate.isrc.isBlank())
             return target.isrc.replace("-", "").equalsIgnoreCase(candidate.isrc.replace("-", ""));
-        return CandidateScorer.score(target, candidate) >= CandidateScorer.CONFIDENT &&
-                containsWords(target.author, candidate) && matchesQuery(target.title, candidate);
+        if (EditionProfile.incompatibility(EditionProfile.of(target.title), EditionProfile.of(candidate.title)) != null)
+            return false;
+        boolean authorOk = containsWords(target.author, candidate) || containsAnyAuthorToken(target.author, candidate);
+        String cleanTargetTitle = stripSoundtrackSuffix(target.title);
+        String cleanCandTitle = stripSoundtrackSuffix(candidate.title);
+        boolean titleOk = matchesQuery(target.title, candidate)
+                || (!cleanTargetTitle.isBlank() && matchesQuery(cleanTargetTitle, candidate))
+                || (!cleanTargetTitle.isBlank() && !cleanCandTitle.isBlank()
+                    && TrackNormalizer.normalize(cleanTargetTitle).equals(TrackNormalizer.normalize(cleanCandTitle)));
+        return CandidateScorer.score(target, candidate) >= CandidateScorer.CONFIDENT && authorOk && titleOk;
     }
 
     // This source only routes requests. It never creates a track of its own.
