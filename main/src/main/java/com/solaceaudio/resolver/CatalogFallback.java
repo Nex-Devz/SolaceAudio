@@ -117,13 +117,14 @@ public final class CatalogFallback implements AudioSourceManager {
             }
         }
         if (target != null || req.query() != null) {
-            var replacement = alternate(manager, req.service(), req.query(), target);
+            var replacement = alternate(manager, req.service(), req.query(), target, ALTERNATES);
             if (replacement != null) return replacement;
         }
         if (failure != null) throw failure;
         return original == null || noSession ? AudioReference.NO_TRACK : original;
     }
 
+    private static final List<String> ALTERNATES = List.of("ytmsearch:", "jssearch:");
     // Do not re-enter playback recovery through a YouTube mirror of this same track.
     private static final ThreadLocal<Boolean> RECOVERING = new ThreadLocal<>();
 
@@ -139,19 +140,30 @@ public final class CatalogFallback implements AudioSourceManager {
         PlaybackStats.count(service + ".nativeFailure");
         RECOVERING.set(true);
         try {
-            var replacement = alternate(manager, service, null, failed.getInfo());
-            if (!(replacement instanceof InternalAudioTrack track) ||
-                    !TrackResolutionEngine.eligible(failed.getInfo(), track, false)) throw failure;
-            track.setUserData(failed.getUserData());
-            player.play(track);
+            Exception last = failure;
+            for (String prefix : ALTERNATES) {
+                var replacement = alternate(manager, service, null, failed.getInfo(), List.of(prefix));
+                if (!(replacement instanceof InternalAudioTrack track) ||
+                        !TrackResolutionEngine.eligible(failed.getInfo(), track, false)) continue;
+                track.setUserData(failed.getUserData());
+                try {
+                    player.play(track);
+                    return;
+                } catch (Exception ex) {
+                    TrackResolutionEngine.checkRetry(executor, ex);
+                    last = ex;
+                }
+            }
+            throw last;
         } finally {
             RECOVERING.remove();
         }
     }
 
-    private static AudioItem alternate(AudioPlayerManager manager, String service, String search, AudioTrackInfo target) {
+    private static AudioItem alternate(AudioPlayerManager manager, String service, String search,
+                                       AudioTrackInfo target, List<String> prefixes) {
         String query = target == null ? search : target.author + " " + target.title;
-        for (String prefix : List.of("ytmsearch:", "jssearch:")) {
+        for (String prefix : prefixes) {
             if (Thread.currentThread().isInterrupted()) break;
             var other = source(manager, prefix.startsWith("yt") ? "youtube" : "jiosaavn");
             if (other == null) continue;
@@ -192,11 +204,37 @@ public final class CatalogFallback implements AudioSourceManager {
 
     static boolean sameRecording(AudioTrackInfo target, AudioTrackInfo candidate) {
         if (candidate.isStream || target.length <= 0 || candidate.length <= 0 ||
-                Math.abs(target.length - candidate.length) > Math.min(4000, target.length / 20)) return false;
+                Math.abs(target.length - candidate.length) > Math.min(5000, target.length / 20)) return false;
         if (target.isrc != null && !target.isrc.isBlank() && candidate.isrc != null && !candidate.isrc.isBlank())
             return target.isrc.replace("-", "").equalsIgnoreCase(candidate.isrc.replace("-", ""));
-        return CandidateScorer.score(target, candidate) >= CandidateScorer.CONFIDENT &&
-                containsWords(target.author, candidate) && matchesQuery(target.title, candidate);
+        if (CandidateScorer.score(target, candidate) < CandidateScorer.CONFIDENT) return false;
+        if (containsWords(target.author, candidate) && matchesQuery(target.title, candidate)) return true;
+
+        // Only relax credit lists for the same title and a complete shared artist credit.
+        // Do not erase conflicting soundtrack names on both sides.
+        if (SOUNDTRACK.matcher(target.title).find() && SOUNDTRACK.matcher(candidate.title).find()
+                && !TrackNormalizer.normalize(target.title).equals(TrackNormalizer.normalize(candidate.title))) return false;
+        String title = baseTitle(target.title);
+        if (title.isBlank() || !title.equals(baseTitle(candidate.title))) return false;
+        var artists = credits(target.author);
+        return !Collections.disjoint(artists, credits(candidate.author));
+    }
+
+    private static final Pattern SOUNDTRACK = Pattern.compile("(?i)\\s*\\(\\s*from\\s+(?:[^()]+\\)|\\\\)\\s*$");
+
+    private static String baseTitle(String title) {
+        return title == null ? "" : TrackNormalizer.normalize(SOUNDTRACK.matcher(title).replaceFirst(""));
+    }
+
+    private static Set<String> credits(String author) {
+        var artists = new HashSet<String>();
+        if (author != null) {
+            for (String credit : author.split("[,;]")) {
+                String name = TrackNormalizer.normalize(credit);
+                if (!name.isBlank()) artists.add(name);
+            }
+        }
+        return artists;
     }
 
     // This source only routes requests. It never creates a track of its own.

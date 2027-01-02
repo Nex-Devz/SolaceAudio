@@ -34,6 +34,26 @@ class CatalogFallbackTest {
         assertFalse(CatalogFallback.matchesQuery("Coldplay Yellow",track("Yellow Cover","Other",266000,null)));
     }
 
+    @Test void soundtrackAndCompleteCreditsCanMatchAcrossCatalogs() {
+        var target = track("Kesariya (From \"Brahmastra\")", "Pritam, Arijit Singh", 268000, null);
+        var song = track("Kesariya", "Arijit Singh", 263000, null);
+        assertTrue(CatalogFallback.sameRecording(target, song));
+        assertTrue(CatalogFallback.sameRecording(track("Kesariya (From \\", target.author, 268000, null), song));
+        assertFalse(CatalogFallback.sameRecording(target, track("Kesariya", "Honey Singh", 268000, null)));
+        assertFalse(CatalogFallback.sameRecording(target, track("Kesariya (From Another Film)", song.author, 268000, null)));
+        assertFalse(CatalogFallback.sameRecording(target, track("Kesariya (Live)", song.author, 268000, null)));
+        assertFalse(CatalogFallback.sameRecording(track(target.title, target.author, 268000, "B"),
+                        track("Kesariya", song.author, 268000, "A")));
+    }
+
+    @Test void allowFiveSecondsOnlyForLongEnoughTracks() {
+        var target = track("SIENTE DANCE", "Lowx", 134000, null);
+        assertTrue(CatalogFallback.sameRecording(target, track(target.title, target.author, 139000, null)));
+        assertFalse(CatalogFallback.sameRecording(target, track(target.title, target.author, 139001, null)));
+        assertFalse(CatalogFallback.sameRecording(track("Song", "Artist", 35000, null),
+                track("Song", "Artist", 30000, null)));
+    }
+
     @Test void parsePublicMetadataWithoutGuessingSlugs() {
         var gaana = Jsoup.parse("<meta property='og:title' content='Title Song|Artist|Album'><meta property='music:duration' content='261'>");
         assertEquals(261000,PublicTrackMetadata.parse("gaana","track",gaana).length);
